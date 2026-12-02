@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: kalastock-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_local_dev_only
+      POSTGRES_DB: kalastock_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - kalastock_pgdata:/var/lib/postgresql/data
+      - ./postgres/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d kalastock_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  kalastock_pgdata:

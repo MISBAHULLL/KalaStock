@@ -5,6 +5,6 @@ module.exports = {
   testMatch: ["<rootDir>/test/**/*.spec.ts"],
   moduleFileExtensions: ["ts", "js", "json"],
   transform: {
-    "^.+\\.ts$": ["ts-jest", { diagnostics: false }],
+    "^.+\\.ts$": "ts-jest",
   },
 };

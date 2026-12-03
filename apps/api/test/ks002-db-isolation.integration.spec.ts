@@ -46,15 +46,30 @@ describe("KS-002 PostgreSQL Tenant Isolation & Ledger Immutability", () => {
   });
 
   afterAll(async () => {
-    await migratorPrisma.item.deleteMany({
-      where: { organizationId: { in: [orgAId, orgBId] } },
-    });
-    await migratorPrisma.outlet.deleteMany({
-      where: { id: { in: [outletAId, outletBId] } },
-    });
-    await migratorPrisma.organization.deleteMany({
-      where: { id: { in: [orgAId, orgBId] } },
-    });
+    await migratorPrisma.$executeRawUnsafe(
+      "ALTER TABLE stock_movements DISABLE TRIGGER trg_stock_movements_immutable",
+    );
+    try {
+      await migratorPrisma.stockMovement.deleteMany({
+        where: { organizationId: { in: [orgAId, orgBId] } },
+      });
+      await migratorPrisma.inventoryTransaction.deleteMany({
+        where: { organizationId: { in: [orgAId, orgBId] } },
+      });
+      await migratorPrisma.item.deleteMany({
+        where: { organizationId: { in: [orgAId, orgBId] } },
+      });
+      await migratorPrisma.outlet.deleteMany({
+        where: { id: { in: [outletAId, outletBId] } },
+      });
+      await migratorPrisma.organization.deleteMany({
+        where: { id: { in: [orgAId, orgBId] } },
+      });
+    } finally {
+      await migratorPrisma.$executeRawUnsafe(
+        "ALTER TABLE stock_movements ENABLE TRIGGER trg_stock_movements_immutable",
+      );
+    }
     await appPrisma.$disconnect();
     await migratorPrisma.$disconnect();
   });
@@ -137,10 +152,67 @@ describe("KS-002 PostgreSQL Tenant Isolation & Ledger Immutability", () => {
     expect(afterPoolItems).toHaveLength(0);
   });
 
-  // Latihan / Scaffold untuk Anda (T25):
-  // Uji bahwa role runtime `kalastock_app` ditolak saat mencoba UPDATE atau DELETE
-  // pada tabel `stock_movements` (append-only ledger).
-  test.todo(
-    "T25: runtime role UPDATE/DELETE/TRUNCATE on stock_movements is rejected",
-  );
+  it("T25: runtime role UPDATE/DELETE/TRUNCATE on stock_movements is rejected", async () => {
+    const movement = await withTenantContext(appPrisma, orgAId, async (tx) => {
+      const item = await tx.item.create({
+        data: {
+          organizationId: orgAId,
+          sku: "LEDGER-001",
+          name: "Sugar",
+          itemType: "RAW_MATERIAL",
+          fulfillmentMode: "STOCKED",
+          baseUnit: "gram",
+        },
+      });
+
+      const invTx = await tx.inventoryTransaction.create({
+        data: {
+          organizationId: orgAId,
+          outletId: outletAId,
+          operation: "OPENING_BALANCE",
+          idempotencyKey: "t25-opening",
+          payloadHash: "sha256-t25",
+          effectiveAt: new Date(),
+          postedAt: new Date(),
+        },
+      });
+
+      return tx.stockMovement.create({
+        data: {
+          organizationId: orgAId,
+          outletId: outletAId,
+          itemId: item.id,
+          inventoryTransactionId: invTx.id,
+          movementType: "OPENING_IN",
+          qtyDelta: "100.000000",
+          valueDelta: "2000.000000",
+          balanceAfter: "100.000000",
+          valueAfter: "2000.000000",
+          unitCostSnapshot: "20.0000000000",
+          costStatus: "FINAL",
+          sequence: 1n,
+          effectiveAt: new Date(),
+          postedAt: new Date(),
+        },
+      });
+    });
+
+    await expect(
+      withTenantContext(appPrisma, orgAId, (tx) =>
+        tx.$executeRaw`UPDATE stock_movements SET qty_delta = 999 WHERE id = ${movement.id}`,
+      ),
+    ).rejects.toThrow();
+
+    await expect(
+      withTenantContext(appPrisma, orgAId, (tx) =>
+        tx.$executeRaw`DELETE FROM stock_movements WHERE id = ${movement.id}`,
+      ),
+    ).rejects.toThrow();
+
+    await expect(
+      withTenantContext(appPrisma, orgAId, (tx) =>
+        tx.$executeRaw`TRUNCATE TABLE stock_movements`,
+      ),
+    ).rejects.toThrow();
+  });
 });

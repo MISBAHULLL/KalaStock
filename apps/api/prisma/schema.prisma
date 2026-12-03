@@ -7,11 +7,1014 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Baseline placeholder for KS-001 compatibility spike.
-// Canonical physical models and migrations are authored in KS-002.
-model SystemPing {
+// ============================================================================
+// 1. IDENTITY & TENANT BOUNDARY
+// ============================================================================
+
+model Organization {
   id        BigInt   @id @default(autoincrement())
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  name      String
+  currency  String   @default("IDR")
+  status    String   @default("ACTIVE")
 
-  @@map("system_pings")
+  outlets                 Outlet[]
+  organizationMemberships OrganizationMembership[]
+  outletMemberships       OutletMembership[]
+  invitations             Invitation[]
+  itemCategories          ItemCategory[]
+  items                   Item[]
+  suppliers               Supplier[]
+  itemUnitConversions     ItemUnitConversion[]
+  recipes                 Recipe[]
+  recipeIngredients       RecipeIngredient[]
+  outletItemStocks        OutletItemStock[]
+  inventoryTransactions   InventoryTransaction[]
+  stockMovements          StockMovement[]
+  purchases               Purchase[]
+  purchaseItems           PurchaseItem[]
+  productionBatches       ProductionBatch[]
+  productionBatchInputs   ProductionBatchInput[]
+  salesOrders             SalesOrder[]
+  salesOrderItems         SalesOrderItem[]
+  salesItemConsumptions   SalesItemConsumption[]
+  recipeResolutionTraces  RecipeResolutionTrace[]
+  posMenuMappings         PosMenuMapping[]
+  importBatches           ImportBatch[]
+  importRows              ImportRow[]
+  stockCounts             StockCount[]
+  stockCountItems         StockCountItem[]
+  wasteRecords            WasteRecord[]
+  stockAnomalies          StockAnomaly[]
+  negativeStockDeficits   NegativeStockDeficit[]
+  negativeStockSettlements NegativeStockSettlement[]
+  costAdjustments         CostAdjustment[]
+  salesRefunds            SalesRefund[]
+  correctionRequests      CorrectionRequest[]
+  itemCostReferences      ItemCostReference[]
+  recipeCostSnapshots     RecipeCostSnapshot[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  notificationDeliveries  NotificationDelivery[]
+  jobs                    Job[]
+  auditLogs               AuditLog[]
+
+  @@map("organizations")
+}
+
+model User {
+  id           BigInt   @id @default(autoincrement())
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  email        String
+  passwordHash String   @map("password_hash")
+  status       String   @default("ACTIVE")
+
+  organizationMemberships OrganizationMembership[]
+  outletMemberships       OutletMembership[]
+  sessions                Session[]
+  passwordResetTokens     PasswordResetToken[]
+  publishedRecipes        Recipe[]                 @relation("RecipePublishedBy")
+  inventoryTransactions   InventoryTransaction[]   @relation("TxActor")
+  approvedStockCounts     StockCount[]             @relation("StockCountApprovedBy")
+  resolvedAnomalies       StockAnomaly[]           @relation("AnomalyResolvedBy")
+  costAdjustments         CostAdjustment[]         @relation("CostAdjustmentActor")
+  salesRefunds            SalesRefund[]            @relation("SalesRefundActor")
+  requestedCorrections    CorrectionRequest[]      @relation("CorrectionRequestedBy")
+  approvedCorrections     CorrectionRequest[]      @relation("CorrectionApprovedBy")
+  itemCostReferences      ItemCostReference[]      @relation("CostRefActor")
+  auditLogs               AuditLog[]               @relation("AuditActor")
+
+  @@map("users")
+}
+
+model Outlet {
+  id             BigInt   @id @default(autoincrement())
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  name           String
+  timezone       String   @default("Asia/Jakarta")
+  status         String   @default("ACTIVE")
+
+  organization            Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outletMemberships       OutletMembership[]
+  outletItemStocks        OutletItemStock[]
+  inventoryTransactions   InventoryTransaction[]
+  stockMovements          StockMovement[]
+  purchases               Purchase[]
+  productionBatches       ProductionBatch[]
+  salesOrders             SalesOrder[]
+  posMenuMappings         PosMenuMapping[]
+  importBatches           ImportBatch[]
+  stockCounts             StockCount[]
+  wasteRecords            WasteRecord[]
+  stockAnomalies          StockAnomaly[]
+  negativeStockDeficits   NegativeStockDeficit[]
+  costAdjustments         CostAdjustment[]
+  correctionRequests      CorrectionRequest[]
+  itemCostReferences      ItemCostReference[]
+  recipeCostSnapshots     RecipeCostSnapshot[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  jobs                    Job[]
+  auditLogs               AuditLog[]
+
+  @@unique([organizationId, id])
+  @@map("outlets")
+}
+
+model OrganizationMembership {
+  id             BigInt   @id @default(autoincrement())
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  userId         BigInt   @map("user_id")
+  role           String
+  status         String   @default("ACTIVE")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, userId])
+  @@unique([organizationId, id])
+  @@map("organization_memberships")
+}
+
+model OutletMembership {
+  id             BigInt   @id @default(autoincrement())
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  outletId       BigInt   @map("outlet_id")
+  userId         BigInt   @map("user_id")
+  status         String   @default("ACTIVE")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet       Outlet       @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([outletId, userId])
+  @@unique([organizationId, id])
+  @@map("outlet_memberships")
+}
+
+model Session {
+  id        BigInt    @id @default(autoincrement())
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  userId    BigInt    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model PasswordResetToken {
+  id        BigInt    @id @default(autoincrement())
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  userId    BigInt    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model Invitation {
+  id             BigInt    @id @default(autoincrement())
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt    @map("organization_id")
+  email          String
+  role           String
+  tokenHash      String    @unique @map("token_hash")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt         DateTime? @map("used_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@map("invitations")
+}
+
+// ============================================================================
+// 2. CATALOG & RECIPE
+// ============================================================================
+
+model ItemCategory {
+  id             BigInt   @id @default(autoincrement())
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  name           String
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  items        Item[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, id])
+  @@map("item_categories")
+}
+
+model Item {
+  id              BigInt   @id @default(autoincrement())
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId  BigInt   @map("organization_id")
+  categoryId      BigInt?  @map("category_id")
+  sku             String
+  name            String
+  itemType        String   @map("item_type")
+  fulfillmentMode String   @map("fulfillment_mode")
+  baseUnit        String   @map("base_unit")
+  isActive        Boolean  @default(true) @map("is_active")
+  sellingPrice    Decimal? @map("selling_price") @db.Decimal(20, 2)
+
+  organization          Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  category              ItemCategory?          @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict)
+  unitConversions       ItemUnitConversion[]
+  outputRecipes         Recipe[]               @relation("RecipeOutputItem")
+  recipeIngredients     RecipeIngredient[]     @relation("RecipeComponentItem")
+  outletItemStocks      OutletItemStock[]
+  stockMovements        StockMovement[]
+  purchaseItems         PurchaseItem[]
+  productionBatches     ProductionBatch[]
+  productionBatchInputs ProductionBatchInput[]
+  salesOrderItems       SalesOrderItem[]
+  salesItemConsumptions SalesItemConsumption[]
+  posMenuMappings       PosMenuMapping[]
+  stockCountItems       StockCountItem[]
+  wasteRecords          WasteRecord[]
+  stockAnomalies        StockAnomaly[]
+  negativeStockDeficits NegativeStockDeficit[]
+  costAdjustments       CostAdjustment[]
+  itemCostReferences    ItemCostReference[]
+
+  @@unique([organizationId, sku])
+  @@unique([organizationId, id])
+  @@map("items")
+}
+
+model Supplier {
+  id             BigInt   @id @default(autoincrement())
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  name           String
+  isActive       Boolean  @default(true) @map("is_active")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  purchases    Purchase[]
+
+  @@unique([organizationId, id])
+  @@map("suppliers")
+}
+
+model ItemUnitConversion {
+  id               BigInt   @id @default(autoincrement())
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId   BigInt   @map("organization_id")
+  itemId           BigInt   @map("item_id")
+  unitName         String   @map("unit_name")
+  toBaseMultiplier Decimal  @map("to_base_multiplier") @db.Decimal(20, 6)
+  isActive         Boolean  @default(true) @map("is_active")
+
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  item          Item           @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+  purchaseItems PurchaseItem[]
+
+  @@unique([itemId, unitName])
+  @@unique([organizationId, id])
+  @@map("item_unit_conversions")
+}
+
+model Recipe {
+  id            BigInt    @id @default(autoincrement())
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  outputItemId  BigInt    @map("output_item_id")
+  version       Int
+  yieldQty      Decimal   @map("yield_qty") @db.Decimal(20, 6)
+  status        String    @default("DRAFT")
+  effectiveFrom DateTime? @map("effective_from") @db.Timestamptz(6)
+  effectiveTo   DateTime? @map("effective_to") @db.Timestamptz(6)
+  publishedBy   BigInt?   @map("published_by")
+
+  organization           Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outputItem             Item                    @relation("RecipeOutputItem", fields: [organizationId, outputItemId], references: [organizationId, id], onDelete: Restrict)
+  publisher              User?                   @relation("RecipePublishedBy", fields: [publishedBy], references: [id], onDelete: Restrict)
+  ingredients            RecipeIngredient[]
+  productionBatches      ProductionBatch[]
+  salesOrderItems        SalesOrderItem[]
+  recipeResolutionTraces RecipeResolutionTrace[]
+  recipeCostSnapshots    RecipeCostSnapshot[]
+
+  @@unique([outputItemId, version])
+  @@unique([organizationId, id])
+  @@map("recipes")
+}
+
+model RecipeIngredient {
+  id              BigInt   @id @default(autoincrement())
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId  BigInt   @map("organization_id")
+  recipeId        BigInt   @map("recipe_id")
+  componentItemId BigInt   @map("component_item_id")
+  netQty          Decimal  @map("net_qty") @db.Decimal(20, 6)
+  wastePct        Decimal  @default(0) @map("waste_pct") @db.Decimal(9, 6)
+
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  recipe        Recipe       @relation(fields: [organizationId, recipeId], references: [organizationId, id], onDelete: Restrict)
+  componentItem Item         @relation("RecipeComponentItem", fields: [organizationId, componentItemId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([recipeId, componentItemId])
+  @@unique([organizationId, id])
+  @@index([componentItemId])
+  @@map("recipe_ingredients")
+}
+
+// ============================================================================
+// 3. INVENTORY ENGINE (HEADER, APPEND-ONLY LEDGER, PROJECTION)
+// ============================================================================
+
+model OutletItemStock {
+  id              BigInt   @id @default(autoincrement())
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId  BigInt   @map("organization_id")
+  outletId        BigInt   @map("outlet_id")
+  itemId          BigInt   @map("item_id")
+  currentQty      Decimal  @default(0) @map("current_qty") @db.Decimal(20, 6)
+  signedBookValue Decimal  @default(0) @map("signed_book_value") @db.Decimal(24, 6)
+  avgUnitCost     Decimal? @map("avg_unit_cost") @db.Decimal(24, 10)
+  lastKnownCost   Decimal? @map("last_known_cost") @db.Decimal(24, 10)
+  version         BigInt   @default(0)
+  reorderPointQty Decimal  @default(0) @map("reorder_point_qty") @db.Decimal(20, 6)
+  targetStockQty  Decimal? @map("target_stock_qty") @db.Decimal(20, 6)
+  lastMovementId  BigInt?  @map("last_movement_id")
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet       Outlet         @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  item         Item           @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+  lastMovement StockMovement? @relation("BalanceLastMovement", fields: [lastMovementId], references: [id], onDelete: Restrict)
+
+  @@unique([outletId, itemId])
+  @@unique([organizationId, id])
+  @@map("outlet_item_stocks")
+}
+
+model InventoryTransaction {
+  id             BigInt   @id @default(autoincrement())
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  outletId       BigInt   @map("outlet_id")
+  operation      String
+  idempotencyKey String   @map("idempotency_key")
+  payloadHash    String   @map("payload_hash")
+  actorId        BigInt?  @map("actor_id")
+  effectiveAt    DateTime @map("effective_at") @db.Timestamptz(6)
+  postedAt       DateTime @map("posted_at") @db.Timestamptz(6)
+
+  organization          Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet                Outlet              @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  actor                 User?               @relation("TxActor", fields: [actorId], references: [id], onDelete: Restrict)
+  stockMovements        StockMovement[]
+  purchases             Purchase[]
+  productionBatches     ProductionBatch[]
+  salesOrders           SalesOrder[]
+  stockCounts           StockCount[]
+  wasteRecords          WasteRecord[]
+  costAdjustments       CostAdjustment[]
+  originalCorrections   CorrectionRequest[] @relation("OriginalTx")
+  compensatingCorrections CorrectionRequest[] @relation("CorrectionTx")
+
+  @@unique([organizationId, operation, idempotencyKey])
+  @@unique([organizationId, id])
+  @@map("inventory_transactions")
+}
+
+model StockMovement {
+  id                     BigInt   @id @default(autoincrement())
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId         BigInt   @map("organization_id")
+  outletId               BigInt   @map("outlet_id")
+  itemId                 BigInt   @map("item_id")
+  inventoryTransactionId BigInt   @map("inventory_transaction_id")
+  movementType           String   @map("movement_type")
+  qtyDelta               Decimal  @map("qty_delta") @db.Decimal(20, 6)
+  valueDelta             Decimal  @map("value_delta") @db.Decimal(24, 6)
+  balanceAfter           Decimal  @map("balance_after") @db.Decimal(20, 6)
+  valueAfter             Decimal  @map("value_after") @db.Decimal(24, 6)
+  unitCostSnapshot       Decimal? @map("unit_cost_snapshot") @db.Decimal(24, 10)
+  costStatus             String   @map("cost_status")
+  sequence               BigInt
+  reversalOfId           BigInt?  @map("reversal_of_id")
+  effectiveAt            DateTime @map("effective_at") @db.Timestamptz(6)
+  postedAt               DateTime @map("posted_at") @db.Timestamptz(6)
+
+  organization         Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet               Outlet                    @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  item                 Item                      @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+  inventoryTransaction InventoryTransaction      @relation(fields: [organizationId, inventoryTransactionId], references: [organizationId, id], onDelete: Restrict)
+  reversalOf           StockMovement?            @relation("MovementReversal", fields: [organizationId, reversalOfId], references: [organizationId, id], onDelete: Restrict)
+  reversals            StockMovement[]           @relation("MovementReversal")
+  lastForBalances      OutletItemStock[]         @relation("BalanceLastMovement")
+  settlements          NegativeStockSettlement[]
+
+  @@unique([outletId, itemId, sequence])
+  @@unique([organizationId, id])
+  @@index([outletId, itemId, sequence(sort: Desc)])
+  @@map("stock_movements")
+}
+
+// ============================================================================
+// 4. PURCHASING & PRODUCTION
+// ============================================================================
+
+model Purchase {
+  id                     BigInt   @id @default(autoincrement())
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId         BigInt   @map("organization_id")
+  outletId               BigInt   @map("outlet_id")
+  supplierId             BigInt?  @map("supplier_id")
+  supplierName           String?  @map("supplier_name")
+  invoiceNo              String?  @map("invoice_no")
+  receivedAt             DateTime @map("received_at") @db.Timestamptz(6)
+  status                 String   @default("DRAFT")
+  inventoryTransactionId BigInt?  @map("inventory_transaction_id")
+
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet               Outlet                @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  supplier             Supplier?             @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
+  inventoryTransaction InventoryTransaction? @relation(fields: [organizationId, inventoryTransactionId], references: [organizationId, id], onDelete: Restrict)
+  items                PurchaseItem[]
+
+  @@unique([organizationId, id])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id                 BigInt  @id @default(autoincrement())
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId     BigInt  @map("organization_id")
+  purchaseId         BigInt  @map("purchase_id")
+  itemId             BigInt  @map("item_id")
+  unitConversionId   BigInt? @map("unit_conversion_id")
+  conversionSnapshot Decimal @map("conversion_snapshot") @db.Decimal(20, 6)
+  qtyPurchased       Decimal @map("qty_purchased") @db.Decimal(20, 6)
+  baseQtyAdded       Decimal @map("base_qty_added") @db.Decimal(20, 6)
+  totalCost          Decimal @map("total_cost") @db.Decimal(24, 6)
+
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  purchase       Purchase            @relation(fields: [organizationId, purchaseId], references: [organizationId, id], onDelete: Restrict)
+  item           Item                @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+  unitConversion ItemUnitConversion? @relation(fields: [organizationId, unitConversionId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@map("purchase_items")
+}
+
+model ProductionBatch {
+  id                     BigInt   @id @default(autoincrement())
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId         BigInt   @map("organization_id")
+  outletId               BigInt   @map("outlet_id")
+  recipeId               BigInt   @map("recipe_id")
+  outputItemId           BigInt   @map("output_item_id")
+  expectedYieldQty       Decimal  @map("expected_yield_qty") @db.Decimal(20, 6)
+  actualYieldQty         Decimal? @map("actual_yield_qty") @db.Decimal(20, 6)
+  totalCost              Decimal? @map("total_cost") @db.Decimal(24, 6)
+  status                 String   @default("DRAFT")
+  producedAt             DateTime @map("produced_at") @db.Timestamptz(6)
+  inventoryTransactionId BigInt?  @map("inventory_transaction_id")
+
+  organization         Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet               Outlet                 @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  recipe               Recipe                 @relation(fields: [organizationId, recipeId], references: [organizationId, id], onDelete: Restrict)
+  outputItem           Item                   @relation(fields: [organizationId, outputItemId], references: [organizationId, id], onDelete: Restrict)
+  inventoryTransaction InventoryTransaction?  @relation(fields: [organizationId, inventoryTransactionId], references: [organizationId, id], onDelete: Restrict)
+  inputs               ProductionBatchInput[]
+
+  @@unique([organizationId, id])
+  @@map("production_batches")
+}
+
+model ProductionBatchInput {
+  id                BigInt   @id @default(autoincrement())
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId    BigInt   @map("organization_id")
+  productionBatchId BigInt   @map("production_batch_id")
+  itemId            BigInt   @map("item_id")
+  consumedQty       Decimal  @map("consumed_qty") @db.Decimal(20, 6)
+  unitCostSnapshot  Decimal? @map("unit_cost_snapshot") @db.Decimal(24, 10)
+  totalCost         Decimal? @map("total_cost") @db.Decimal(24, 6)
+
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  productionBatch ProductionBatch @relation(fields: [organizationId, productionBatchId], references: [organizationId, id], onDelete: Restrict)
+  item            Item            @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@map("production_batch_inputs")
+}
+
+// ============================================================================
+// 5. SALES & CSV IMPORT
+// ============================================================================
+
+model SalesOrder {
+  id                     BigInt    @id @default(autoincrement())
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId         BigInt    @map("organization_id")
+  outletId               BigInt    @map("outlet_id")
+  sourceSystem           String    @map("source_system")
+  externalReceiptNo      String    @map("external_receipt_no")
+  canonicalReceiptKey    String    @map("canonical_receipt_key")
+  fingerprint            String
+  soldAt                 DateTime  @map("sold_at") @db.Timestamptz(6)
+  postedAt               DateTime? @map("posted_at") @db.Timestamptz(6)
+  status                 String    @default("DRAFT")
+  costingStatus          String    @map("costing_status")
+  grossRevenue           Decimal   @map("gross_revenue") @db.Decimal(20, 2)
+  discount               Decimal   @default(0) @db.Decimal(20, 2)
+  netRevenue             Decimal   @map("net_revenue") @db.Decimal(20, 2)
+  originalCogs           Decimal?  @map("original_cogs") @db.Decimal(24, 6)
+  knownCogs              Decimal   @default(0) @map("known_cogs") @db.Decimal(24, 6)
+  inventoryTransactionId BigInt?   @map("inventory_transaction_id")
+
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet               Outlet                @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  inventoryTransaction InventoryTransaction? @relation(fields: [organizationId, inventoryTransactionId], references: [organizationId, id], onDelete: Restrict)
+  items                SalesOrderItem[]
+  refunds              SalesRefund[]
+
+  @@unique([outletId, sourceSystem, canonicalReceiptKey])
+  @@unique([organizationId, id])
+  @@index([outletId, soldAt, id])
+  @@map("sales_orders")
+}
+
+model SalesOrderItem {
+  id           BigInt   @id @default(autoincrement())
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt @map("organization_id")
+  salesOrderId BigInt   @map("sales_order_id")
+  itemId       BigInt?  @map("item_id")
+  isNonStock   Boolean  @default(false) @map("is_non_stock")
+  qtySold      Decimal  @map("qty_sold") @db.Decimal(20, 6)
+  unitPrice    Decimal  @map("unit_price") @db.Decimal(20, 2)
+  discount     Decimal  @default(0) @db.Decimal(20, 2)
+  recipeId     BigInt?  @map("recipe_id")
+  originalCogs Decimal? @map("original_cogs") @db.Decimal(24, 6)
+
+  organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  salesOrder   SalesOrder              @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: Restrict)
+  item         Item?                   @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+  recipe       Recipe?                 @relation(fields: [organizationId, recipeId], references: [organizationId, id], onDelete: Restrict)
+  consumptions SalesItemConsumption[]
+  traces       RecipeResolutionTrace[]
+
+  @@unique([organizationId, id])
+  @@map("sales_order_items")
+}
+
+model SalesItemConsumption {
+  id               BigInt   @id @default(autoincrement())
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId   BigInt   @map("organization_id")
+  salesOrderItemId BigInt   @map("sales_order_item_id")
+  itemId           BigInt   @map("item_id")
+  qty              Decimal  @db.Decimal(20, 6)
+  coveredQty       Decimal  @map("covered_qty") @db.Decimal(20, 6)
+  knownCost        Decimal  @map("known_cost") @db.Decimal(24, 6)
+  originalCost     Decimal? @map("original_cost") @db.Decimal(24, 6)
+  costStatus       String   @map("cost_status")
+
+  organization    Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  salesOrderItem  SalesOrderItem        @relation(fields: [organizationId, salesOrderItemId], references: [organizationId, id], onDelete: Restrict)
+  item            Item                  @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+  deficits        NegativeStockDeficit[]
+  costAdjustments CostAdjustment[]
+
+  @@unique([organizationId, id])
+  @@map("sales_item_consumptions")
+}
+
+model RecipeResolutionTrace {
+  id               BigInt   @id @default(autoincrement())
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId   BigInt   @map("organization_id")
+  salesOrderItemId BigInt   @map("sales_order_item_id")
+  recipeId         BigInt   @map("recipe_id")
+  trace            Json     @db.JsonB
+
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  salesOrderItem SalesOrderItem @relation(fields: [organizationId, salesOrderItemId], references: [organizationId, id], onDelete: Restrict)
+  recipe         Recipe         @relation(fields: [organizationId, recipeId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@map("recipe_resolution_traces")
+}
+
+model PosMenuMapping {
+  id              BigInt   @id @default(autoincrement())
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId  BigInt   @map("organization_id")
+  outletId        BigInt   @map("outlet_id")
+  sourceSystem    String   @map("source_system")
+  externalItemKey String   @map("external_item_key")
+  variantKey      String   @map("variant_key")
+  itemId          BigInt?  @map("item_id")
+  isNonStock      Boolean  @default(false) @map("is_non_stock")
+  qtyMultiplier   Decimal  @default(1) @map("qty_multiplier") @db.Decimal(20, 6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet       Outlet       @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  item         Item?        @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([outletId, sourceSystem, externalItemKey, variantKey])
+  @@unique([organizationId, id])
+  @@map("pos_menu_mappings")
+}
+
+model ImportBatch {
+  id             BigInt   @id @default(autoincrement())
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  outletId       BigInt   @map("outlet_id")
+  sourceSystem   String   @map("source_system")
+  fileHash       String   @map("file_hash")
+  status         String
+  result         Json     @db.JsonB
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet       Outlet       @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  rows         ImportRow[]
+
+  @@unique([organizationId, id])
+  @@map("import_batches")
+}
+
+model ImportRow {
+  id                  BigInt  @id @default(autoincrement())
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId      BigInt  @map("organization_id")
+  importBatchId       BigInt  @map("import_batch_id")
+  rowNo               Int     @map("row_no")
+  canonicalReceiptKey String? @map("canonical_receipt_key")
+  normalizedData      Json    @map("normalized_data") @db.JsonB
+  status              String
+  errorCode           String? @map("error_code")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  importBatch  ImportBatch  @relation(fields: [organizationId, importBatchId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([importBatchId, rowNo])
+  @@unique([organizationId, id])
+  @@map("import_rows")
+}
+
+// ============================================================================
+// 6. RECONCILIATION, NEGATIVE STOCK & COSTING
+// ============================================================================
+
+model StockCount {
+  id                     BigInt   @id @default(autoincrement())
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId         BigInt   @map("organization_id")
+  outletId               BigInt   @map("outlet_id")
+  status                 String   @default("DRAFT")
+  approvedBy             BigInt?  @map("approved_by")
+  approvedSnapshotHash   String?  @map("approved_snapshot_hash")
+  inventoryTransactionId BigInt?  @map("inventory_transaction_id")
+
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet               Outlet                @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  approver             User?                 @relation("StockCountApprovedBy", fields: [approvedBy], references: [id], onDelete: Restrict)
+  inventoryTransaction InventoryTransaction? @relation(fields: [organizationId, inventoryTransactionId], references: [organizationId, id], onDelete: Restrict)
+  items                StockCountItem[]
+
+  @@unique([organizationId, id])
+  @@map("stock_counts")
+}
+
+model StockCountItem {
+  id               BigInt   @id @default(autoincrement())
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId   BigInt   @map("organization_id")
+  stockCountId     BigInt   @map("stock_count_id")
+  itemId           BigInt   @map("item_id")
+  baselineQty      Decimal  @map("baseline_qty") @db.Decimal(20, 6)
+  baselineVersion  BigInt   @map("baseline_version")
+  physicalQty      Decimal? @map("physical_qty") @db.Decimal(20, 6)
+  reason           String?
+  approvedUnitCost Decimal? @map("approved_unit_cost") @db.Decimal(24, 10)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  stockCount   StockCount   @relation(fields: [organizationId, stockCountId], references: [organizationId, id], onDelete: Restrict)
+  item         Item         @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([stockCountId, itemId])
+  @@unique([organizationId, id])
+  @@map("stock_count_items")
+}
+
+model WasteRecord {
+  id                     BigInt   @id @default(autoincrement())
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId         BigInt   @map("organization_id")
+  outletId               BigInt   @map("outlet_id")
+  itemId                 BigInt   @map("item_id")
+  qty                    Decimal  @db.Decimal(20, 6)
+  reason                 String
+  notes                  String?
+  effectiveAt            DateTime @map("effective_at") @db.Timestamptz(6)
+  status                 String   @default("DRAFT")
+  inventoryTransactionId BigInt?  @map("inventory_transaction_id")
+
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet               Outlet                @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  item                 Item                  @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+  inventoryTransaction InventoryTransaction? @relation(fields: [organizationId, inventoryTransactionId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@map("waste_records")
+}
+
+model StockAnomaly {
+  id                  BigInt    @id @default(autoincrement())
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId      BigInt    @map("organization_id")
+  outletId            BigInt    @map("outlet_id")
+  itemId              BigInt    @map("item_id")
+  investigationStatus String    @default("OPEN") @map("investigation_status")
+  reason              String?
+  resolvedAt          DateTime? @map("resolved_at") @db.Timestamptz(6)
+  resolvedBy          BigInt?   @map("resolved_by")
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet       Outlet                 @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  item         Item                   @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+  resolver     User?                  @relation("AnomalyResolvedBy", fields: [resolvedBy], references: [id], onDelete: Restrict)
+  deficits     NegativeStockDeficit[]
+
+  @@unique([organizationId, id])
+  @@map("stock_anomalies")
+}
+
+model NegativeStockDeficit {
+  id                        BigInt   @id @default(autoincrement())
+  createdAt                 DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId            BigInt   @map("organization_id")
+  outletId                  BigInt   @map("outlet_id")
+  itemId                    BigInt   @map("item_id")
+  salesItemConsumptionId    BigInt   @map("sales_item_consumption_id")
+  stockAnomalyId            BigInt   @map("stock_anomaly_id")
+  originalQty               Decimal  @map("original_qty") @db.Decimal(20, 6)
+  remainingQty              Decimal  @map("remaining_qty") @db.Decimal(20, 6)
+  provisionalUnitCost       Decimal? @map("provisional_unit_cost") @db.Decimal(24, 10)
+  remainingProvisionalValue Decimal  @map("remaining_provisional_value") @db.Decimal(24, 6)
+  sequence                  BigInt
+  status                    String   @default("OPEN")
+
+  organization         Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet               Outlet                    @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  item                 Item                      @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+  salesItemConsumption SalesItemConsumption      @relation(fields: [organizationId, salesItemConsumptionId], references: [organizationId, id], onDelete: Restrict)
+  stockAnomaly         StockAnomaly              @relation(fields: [organizationId, stockAnomalyId], references: [organizationId, id], onDelete: Restrict)
+  settlements          NegativeStockSettlement[]
+
+  @@unique([organizationId, id])
+  @@map("negative_stock_deficits")
+}
+
+model NegativeStockSettlement {
+  id                BigInt   @id @default(autoincrement())
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId    BigInt   @map("organization_id")
+  deficitId         BigInt   @map("deficit_id")
+  receiptMovementId BigInt   @map("receipt_movement_id")
+  qty               Decimal  @db.Decimal(20, 6)
+  receiptValue      Decimal  @map("receipt_value") @db.Decimal(24, 6)
+  provisionalValue  Decimal  @map("provisional_value") @db.Decimal(24, 6)
+  postedAt          DateTime @map("posted_at") @db.Timestamptz(6)
+
+  organization    Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  deficit         NegativeStockDeficit @relation(fields: [organizationId, deficitId], references: [organizationId, id], onDelete: Restrict)
+  receiptMovement StockMovement        @relation(fields: [organizationId, receiptMovementId], references: [organizationId, id], onDelete: Restrict)
+  costAdjustments CostAdjustment[]
+
+  @@unique([deficitId, receiptMovementId])
+  @@unique([organizationId, id])
+  @@map("negative_stock_settlements")
+}
+
+model CostAdjustment {
+  id                     BigInt   @id @default(autoincrement())
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId         BigInt   @map("organization_id")
+  outletId               BigInt   @map("outlet_id")
+  inventoryTransactionId BigInt?  @map("inventory_transaction_id")
+  settlementId           BigInt?  @map("settlement_id")
+  salesItemConsumptionId BigInt?  @map("sales_item_consumption_id")
+  itemId                 BigInt   @map("item_id")
+  amount                 Decimal  @db.Decimal(24, 6)
+  kind                   String
+  reason                 String
+  actorId                BigInt?  @map("actor_id")
+  postedAt               DateTime @map("posted_at") @db.Timestamptz(6)
+
+  organization         Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet               Outlet                   @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  inventoryTransaction InventoryTransaction?    @relation(fields: [organizationId, inventoryTransactionId], references: [organizationId, id], onDelete: Restrict)
+  settlement           NegativeStockSettlement? @relation(fields: [organizationId, settlementId], references: [organizationId, id], onDelete: Restrict)
+  salesItemConsumption SalesItemConsumption?    @relation(fields: [organizationId, salesItemConsumptionId], references: [organizationId, id], onDelete: Restrict)
+  item                 Item                     @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+  actor                User?                    @relation("CostAdjustmentActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@map("cost_adjustments")
+}
+
+model SalesRefund {
+  id             BigInt   @id @default(autoincrement())
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  salesOrderId   BigInt   @map("sales_order_id")
+  amount         Decimal  @db.Decimal(20, 2)
+  reason         String
+  actorId        BigInt   @map("actor_id")
+  postedAt       DateTime @map("posted_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  salesOrder   SalesOrder   @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: Restrict)
+  actor        User         @relation("SalesRefundActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@map("sales_refunds")
+}
+
+model CorrectionRequest {
+  id                      BigInt   @id @default(autoincrement())
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId          BigInt   @map("organization_id")
+  outletId                BigInt   @map("outlet_id")
+  originalTransactionId   BigInt   @map("original_transaction_id")
+  status                  String   @default("PENDING")
+  reason                  String
+  requestedBy             BigInt   @map("requested_by")
+  approvedBy              BigInt?  @map("approved_by")
+  approvedSnapshotHash    String?  @map("approved_snapshot_hash")
+  correctionTransactionId BigInt?  @map("correction_transaction_id")
+
+  organization          Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet                Outlet                @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  originalTransaction   InventoryTransaction  @relation("OriginalTx", fields: [organizationId, originalTransactionId], references: [organizationId, id], onDelete: Restrict)
+  requester             User                  @relation("CorrectionRequestedBy", fields: [requestedBy], references: [id], onDelete: Restrict)
+  approver              User?                 @relation("CorrectionApprovedBy", fields: [approvedBy], references: [id], onDelete: Restrict)
+  correctionTransaction InventoryTransaction? @relation("CorrectionTx", fields: [organizationId, correctionTransactionId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@map("correction_requests")
+}
+
+model ItemCostReference {
+  id             BigInt   @id @default(autoincrement())
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  outletId       BigInt   @map("outlet_id")
+  itemId         BigInt   @map("item_id")
+  unitCost       Decimal  @map("unit_cost") @db.Decimal(24, 10)
+  reason         String
+  actorId        BigInt   @map("actor_id")
+  effectiveAt    DateTime @map("effective_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet       Outlet       @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  item         Item         @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict)
+  actor        User         @relation("CostRefActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@map("item_cost_references")
+}
+
+model RecipeCostSnapshot {
+  id             BigInt   @id @default(autoincrement())
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  outletId       BigInt   @map("outlet_id")
+  recipeId       BigInt   @map("recipe_id")
+  unitCost       Decimal? @map("unit_cost") @db.Decimal(24, 10)
+  costStatus     String   @map("cost_status")
+  capturedAt     DateTime @map("captured_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet       Outlet       @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  recipe       Recipe       @relation(fields: [organizationId, recipeId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@map("recipe_cost_snapshots")
+}
+
+// ============================================================================
+// 7. NOTIFICATIONS, JOBS & AUDIT
+// ============================================================================
+
+model Notification {
+  id               BigInt   @id @default(autoincrement())
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId   BigInt   @map("organization_id")
+  outletId         BigInt   @map("outlet_id")
+  businessDate     DateTime @map("business_date") @db.Date
+  notificationType String   @map("notification_type")
+  payload          Json     @db.JsonB
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet       Outlet                 @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  deliveries   NotificationDelivery[]
+
+  @@unique([outletId, businessDate, notificationType])
+  @@unique([organizationId, id])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id             BigInt   @id @default(autoincrement())
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  outletId       BigInt   @map("outlet_id")
+  digestTime     DateTime @map("digest_time") @db.Time(6)
+  enabled        Boolean  @default(true)
+  channels       Json     @db.JsonB
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet       Outlet       @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([outletId])
+  @@unique([organizationId, id])
+  @@map("notification_preferences")
+}
+
+model NotificationDelivery {
+  id             BigInt    @id @default(autoincrement())
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt    @map("organization_id")
+  notificationId BigInt    @map("notification_id")
+  channel        String
+  recipientKey   String    @map("recipient_key")
+  status         String
+  attemptCount   Int       @default(0) @map("attempt_count")
+  nextAttemptAt  DateTime? @map("next_attempt_at") @db.Timestamptz(6)
+  lastError      String?   @map("last_error")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  notification Notification @relation(fields: [organizationId, notificationId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([notificationId, channel, recipientKey])
+  @@unique([organizationId, id])
+  @@index([status, nextAttemptAt])
+  @@map("notification_deliveries")
+}
+
+model Job {
+  id             BigInt    @id @default(autoincrement())
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt    @map("organization_id")
+  outletId       BigInt?   @map("outlet_id")
+  jobType        String    @map("job_type")
+  dedupeKey      String    @map("dedupe_key")
+  payload        Json      @db.JsonB
+  status         String
+  attemptCount   Int       @default(0) @map("attempt_count")
+  nextAttemptAt  DateTime  @map("next_attempt_at") @db.Timestamptz(6)
+  leaseOwner     String?   @map("lease_owner")
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet       Outlet?      @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, dedupeKey])
+  @@unique([organizationId, id])
+  @@index([status, nextAttemptAt])
+  @@map("jobs")
+}
+
+model AuditLog {
+  id             BigInt   @id @default(autoincrement())
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizationId BigInt   @map("organization_id")
+  outletId       BigInt?  @map("outlet_id")
+  actorId        BigInt?  @map("actor_id")
+  action         String
+  entityType     String   @map("entity_type")
+  entityId       BigInt   @map("entity_id")
+  previousState  Json?    @map("previous_state") @db.JsonB
+  newState       Json?    @map("new_state") @db.JsonB
+  reason         String?
+  correlationId  String   @map("correlation_id")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  outlet       Outlet?      @relation(fields: [organizationId, outletId], references: [organizationId, id], onDelete: Restrict)
+  actor        User?        @relation("AuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, createdAt])
+  @@map("audit_logs")
 }

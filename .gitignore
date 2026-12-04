@@ -21,3 +21,4 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 Thumbs.db
+MENTORING_OUTPUT_EXAMPLE.md

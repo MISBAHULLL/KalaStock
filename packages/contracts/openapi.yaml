@@ -1,0 +1,128 @@
+# GENERATED FILE — DO NOT EDIT MANUALLY.
+# Run `pnpm --filter @kalastock/contracts openapi:generate` to regenerate.
+openapi: "3.1.0"
+info:
+  title: "KalaStock API"
+  version: "0.1.0"
+  description: "Canonical REST API contract for KalaStock (generated from @kalastock/contracts; IDs and decimals are always serialized as strings)."
+servers:
+  -
+    url: "/api/v1"
+    description: "Same-origin API v1 prefix"
+paths:
+  "/health":
+    get:
+      operationId: "getHealth"
+      summary: "Service liveness & decimal precision sanity check"
+      responses:
+        "200":
+          description: "API is healthy"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/HealthResponse"
+        "500":
+          description: "Error codes: INTERNAL_ERROR"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+        "503":
+          description: "Error codes: SERVICE_UNAVAILABLE"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+components:
+  schemas:
+    ErrorCode:
+      type: "string"
+      enum:
+        - "VALIDATION_ERROR"
+        - "UNAUTHENTICATED"
+        - "TENANT_ACCESS_DENIED"
+        - "NOT_FOUND"
+        - "IDEMPOTENCY_CONFLICT"
+        - "INVALID_UNIT_CONVERSION"
+        - "CIRCULAR_RECIPE"
+        - "RECIPE_DEPTH_EXCEEDED"
+        - "RECIPE_NOT_FOUND"
+        - "INSUFFICIENT_STOCK"
+        - "RECEIPT_CONFLICT"
+        - "STOCK_COUNT_CONFLICT"
+        - "TRANSACTION_IMMUTABLE"
+        - "COST_BASIS_REQUIRED"
+        - "ADJUSTMENT_REVIEW_REQUIRED"
+        - "RATE_LIMITED"
+        - "SERVICE_UNAVAILABLE"
+        - "INTERNAL_ERROR"
+      description: "Canonical domain and HTTP error code"
+    ApiError:
+      type: "object"
+      required:
+        - "code"
+        - "message"
+        - "requestId"
+        - "details"
+      properties:
+        code:
+          "$ref": "#/components/schemas/ErrorCode"
+        message:
+          type: "string"
+        requestId:
+          type: "string"
+        details:
+          type: "object"
+          additionalProperties: true
+    IdString:
+      type: "string"
+      pattern: "^[1-9][0-9]*$"
+      description: "Positive BIGINT entity ID serialized as base-10 string"
+    IsoTimestamp:
+      type: "string"
+      format: "date-time"
+      description: "ISO 8601 timestamp with explicit timezone offset"
+    QuantityDecimal:
+      type: "string"
+      pattern: "^(0\\.[0-9]{1,6}|[1-9][0-9]*(\\.[0-9]{1,6})?)$"
+      description: "Positive base-unit quantity string (max 6 decimal places)"
+    SignedBalanceDecimal:
+      type: "string"
+      pattern: "^-?(0|[1-9][0-9]*)(\\.[0-9]{1,6})?$"
+      description: "Signed inventory balance string (max 6 decimal places; -0 forbidden)"
+    UnitCostDecimal:
+      type: "string"
+      pattern: "^(0|[1-9][0-9]*)(\\.[0-9]{1,10})?$"
+      description: "Non-negative unit cost string (max 10 decimal places)"
+    CurrencyDecimal:
+      type: "string"
+      pattern: "^(0|[1-9][0-9]*)(\\.[0-9]{1,2})?$"
+      description: "Non-negative IDR currency total string (max 2 decimal places)"
+    CursorPageQuery:
+      type: "object"
+      properties:
+        cursor:
+          type: "string"
+        limit:
+          type: "integer"
+          minimum: 1
+          maximum: 200
+          default: 50
+    HealthResponse:
+      type: "object"
+      required:
+        - "status"
+        - "service"
+        - "decimalCheck"
+        - "timestamp"
+      properties:
+        status:
+          type: "string"
+          enum:
+            - "ok"
+        service:
+          type: "string"
+        decimalCheck:
+          type: "string"
+        timestamp:
+          "$ref": "#/components/schemas/IsoTimestamp"

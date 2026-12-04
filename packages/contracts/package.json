@@ -8,7 +8,9 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "tsc --noEmit -p tsconfig.json",
-    "test": "pnpm build && node --test test/contracts.test.cjs"
+    "test": "pnpm build && node --test test/contracts.test.cjs test/openapi.test.cjs",
+    "openapi:generate": "pnpm build && node scripts/generate-openapi.cjs",
+    "openapi:check": "pnpm build && node scripts/generate-openapi.cjs --check"
   },
   "dependencies": {
     "zod": "^3.24.2"

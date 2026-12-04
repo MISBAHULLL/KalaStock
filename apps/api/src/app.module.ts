@@ -5,10 +5,11 @@ import { RequestIdMiddleware } from "./common/http/request-id.middleware";
 import { DatabaseModule } from "./database/database.module";
 import { HealthController } from "./health.controller";
 import { AuthModule } from "./modules/auth/auth.module";
+import { CatalogModule } from "./modules/catalog/catalog.module";
 import { OrganizationsModule } from "./modules/organizations/organizations.module";
 
 @Module({
-  imports: [DatabaseModule, AuthModule, OrganizationsModule],
+  imports: [DatabaseModule, AuthModule, OrganizationsModule, CatalogModule],
   controllers: [HealthController],
   providers: [
     {

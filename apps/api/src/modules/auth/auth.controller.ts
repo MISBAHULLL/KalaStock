@@ -2,11 +2,16 @@ import { Body, Controller, HttpCode, Post, Req, Res } from "@nestjs/common";
 import {
   ERROR_CODES,
   loginRequestSchema,
+  recoveryRequestSchema,
   registerRequestSchema,
+  resetPasswordRequestSchema,
   type LoginRequest,
+  type RecoveryRequest,
   type RegisterRequest,
+  type ResetPasswordRequest,
 } from "@kalastock/contracts";
 import { DomainException } from "../../common/errors/domain.exception";
+import { SlidingWindowRateLimiter } from "../../common/http/rate-limiter";
 import type {
   HttpRequestWithId,
   HttpResponseLike,
@@ -30,6 +35,9 @@ function readSingleHeader(
 
 @Controller("auth")
 export class AuthController {
+  private readonly loginLimiter = new SlidingWindowRateLimiter(5, 60_000);
+  private readonly recoveryLimiter = new SlidingWindowRateLimiter(3, 60_000);
+
   constructor(private readonly authService: AuthService) {}
 
   private isProduction(): boolean {
@@ -42,6 +50,17 @@ export class AuthController {
       .split(",")
       .map((origin) => origin.trim())
       .filter((origin) => origin.length > 0);
+  }
+
+  private enforceRateLimit(limiter: SlidingWindowRateLimiter, key: string): void {
+    const status = limiter.checkAndConsume(key);
+    if (!status.allowed) {
+      throw new DomainException(
+        ERROR_CODES.RATE_LIMITED,
+        "Terlalu banyak percobaan. Coba lagi beberapa saat.",
+        { retryAfterSeconds: status.retryAfterSeconds },
+      );
+    }
   }
 
   @Post("register")
@@ -67,6 +86,9 @@ export class AuthController {
     @Req() req: HttpRequestWithId,
     @Res({ passthrough: true }) res: HttpResponseLike,
   ) {
+    const clientIp = readSingleHeader(req.headers, "x-forwarded-for") ?? "local";
+    this.enforceRateLimit(this.loginLimiter, `login:${clientIp}:${body.email}`);
+
     const previousRawToken = parseSessionCookie(readSingleHeader(req.headers, "cookie"));
     const result = await this.authService.login(body, previousRawToken);
     res.setHeader(
@@ -96,5 +118,25 @@ export class AuthController {
     await this.authService.logout(rawToken);
     res.setHeader("Set-Cookie", buildClearSessionCookieHeader(this.isProduction()));
     return { ok: true };
+  }
+
+  @Post("recovery")
+  @HttpCode(200)
+  async recovery(
+    @Body(new ZodValidationPipe(recoveryRequestSchema)) body: RecoveryRequest,
+    @Req() req: HttpRequestWithId,
+  ) {
+    const clientIp = readSingleHeader(req.headers, "x-forwarded-for") ?? "local";
+    this.enforceRateLimit(this.recoveryLimiter, `recovery:${clientIp}:${body.email}`);
+
+    return this.authService.requestPasswordRecovery(body);
+  }
+
+  @Post("reset")
+  @HttpCode(200)
+  async reset(
+    @Body(new ZodValidationPipe(resetPasswordRequestSchema)) body: ResetPasswordRequest,
+  ) {
+    return this.authService.resetPassword(body);
   }
 }

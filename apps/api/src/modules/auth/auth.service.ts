@@ -1,9 +1,11 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
   ERROR_CODES,
   type AuthUser,
   type LoginRequest,
+  type RecoveryRequest,
   type RegisterRequest,
+  type ResetPasswordRequest,
 } from "@kalastock/contracts";
 import { DomainException } from "../../common/errors/domain.exception";
 import { PrismaService } from "../../database/prisma.service";
@@ -14,6 +16,14 @@ import {
   hashToken,
   verifyPassword,
 } from "./auth-crypto";
+import {
+  RECOVERY_MAILER_TOKEN,
+  type RecoveryMailerPort,
+} from "./recovery-mailer.port";
+
+export const RECOVERY_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 menit
+export const GENERIC_RECOVERY_MESSAGE =
+  "Jika email terdaftar, tautan pemulihan password telah dikirim.";
 
 export interface AuthSessionResult {
   readonly user: AuthUser;
@@ -22,7 +32,12 @@ export interface AuthSessionResult {
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(RECOVERY_MAILER_TOKEN)
+    private readonly recoveryMailer?: RecoveryMailerPort,
+  ) {}
 
   async register(input: RegisterRequest, now: Date = new Date()): Promise<AuthSessionResult> {
     const existing = await this.prisma.user.findFirst({
@@ -137,5 +152,88 @@ export class AuthService {
       where: { tokenHash, revokedAt: null },
       data: { revokedAt: now },
     });
+  }
+
+  async requestPasswordRecovery(
+    input: RecoveryRequest,
+    now: Date = new Date(),
+  ): Promise<{ readonly message: string }> {
+    const user = await this.prisma.user.findFirst({
+      where: { email: input.email, status: "ACTIVE" },
+      select: { id: true, email: true },
+    });
+
+    if (user) {
+      const rawToken = generateOpaqueToken();
+      const tokenHash = hashToken(rawToken);
+      const expiresAt = new Date(now.getTime() + RECOVERY_TOKEN_TTL_MS);
+
+      await this.prisma.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash,
+          expiresAt,
+        },
+      });
+
+      if (this.recoveryMailer) {
+        await this.recoveryMailer.sendPasswordResetEmail(user.email, rawToken);
+      }
+    }
+
+    // Always return generic acknowledgement to prevent account enumeration (SDD §18).
+    return { message: GENERIC_RECOVERY_MESSAGE };
+  }
+
+  async resetPassword(
+    input: ResetPasswordRequest,
+    now: Date = new Date(),
+  ): Promise<{ readonly ok: true }> {
+    const tokenHash = hashToken(input.token);
+    const resetRecord = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+      select: { id: true, userId: true, expiresAt: true, usedAt: true },
+    });
+
+    if (
+      !resetRecord ||
+      resetRecord.usedAt !== null ||
+      resetRecord.expiresAt.getTime() <= now.getTime()
+    ) {
+      throw new DomainException(
+        ERROR_CODES.VALIDATION_ERROR,
+        "Token pemulihan tidak valid atau sudah kedaluwarsa.",
+      );
+    }
+
+    const newPasswordHash = await hashPassword(input.password);
+
+    await this.prisma.$transaction(async (tx) => {
+      // Single-use race protection: only succeed if token is still unused.
+      const consumed = await tx.passwordResetToken.updateMany({
+        where: { id: resetRecord.id, usedAt: null },
+        data: { usedAt: now },
+      });
+
+      if (consumed.count !== 1) {
+        throw new DomainException(
+          ERROR_CODES.VALIDATION_ERROR,
+          "Token pemulihan sudah digunakan.",
+        );
+      }
+
+      await tx.user.update({
+        where: { id: resetRecord.userId },
+        data: { passwordHash: newPasswordHash },
+      });
+
+      // Revoke all active sessions on password reset (SDD §4).
+      await tx.session.updateMany({
+        where: { userId: resetRecord.userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+    });
+
+    return { ok: true };
   }
 }

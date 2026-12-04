@@ -2,9 +2,12 @@ import { MiddlewareConsumer, Module, type NestModule } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { GlobalHttpExceptionFilter } from "./common/filters/global-http-exception.filter";
 import { RequestIdMiddleware } from "./common/http/request-id.middleware";
+import { DatabaseModule } from "./database/database.module";
 import { HealthController } from "./health.controller";
+import { AuthModule } from "./modules/auth/auth.module";
 
 @Module({
+  imports: [DatabaseModule, AuthModule],
   controllers: [HealthController],
   providers: [
     {

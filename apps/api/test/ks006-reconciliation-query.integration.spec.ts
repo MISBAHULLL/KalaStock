@@ -7,6 +7,7 @@ import { CatalogService } from "../src/modules/catalog/catalog.service";
 import { InventoryDomainService } from "../src/modules/inventory/inventory-domain.service";
 import { InventoryQueryService } from "../src/modules/inventory/inventory-query.service";
 import { OrganizationsService } from "../src/modules/organizations/organizations.service";
+import { deleteTestOrgStockMovements } from "./helpers/cleanup-ledger";
 
 const testDatabaseUrl =
   process.env["TEST_DATABASE_URL"] ??
@@ -83,44 +84,33 @@ describe("KS-006 Unit 3: Ledger Reconciliation (T40) & Cost-Redacted Inventory Q
   });
 
   afterAll(async () => {
-    await migratorPrisma.$executeRawUnsafe(
-      "ALTER TABLE stock_movements DISABLE TRIGGER trg_stock_movements_immutable",
-    );
-    try {
-      await migratorPrisma.outletItemStock.updateMany({
-        where: { organizationId: ownerTenant.organizationId },
-        data: { lastMovementId: null },
-      });
-      await migratorPrisma.stockMovement.deleteMany({
-        where: { organizationId: ownerTenant.organizationId },
-      });
-      await migratorPrisma.inventoryTransaction.deleteMany({
-        where: { organizationId: ownerTenant.organizationId },
-      });
-      await migratorPrisma.outletItemStock.deleteMany({
-        where: { organizationId: ownerTenant.organizationId },
-      });
-      await migratorPrisma.item.deleteMany({
-        where: { organizationId: ownerTenant.organizationId },
-      });
-      await migratorPrisma.outletMembership.deleteMany({
-        where: { organizationId: ownerTenant.organizationId },
-      });
-      await migratorPrisma.organizationMembership.deleteMany({
-        where: { organizationId: ownerTenant.organizationId },
-      });
-      await migratorPrisma.outlet.deleteMany({
-        where: { organizationId: ownerTenant.organizationId },
-      });
-      await migratorPrisma.organization.deleteMany({
-        where: { id: ownerTenant.organizationId },
-      });
-      await migratorPrisma.user.deleteMany({ where: { id: userId } });
-    } finally {
-      await migratorPrisma.$executeRawUnsafe(
-        "ALTER TABLE stock_movements ENABLE TRIGGER trg_stock_movements_immutable",
-      );
-    }
+    await migratorPrisma.outletItemStock.updateMany({
+      where: { organizationId: ownerTenant.organizationId },
+      data: { lastMovementId: null },
+    });
+    await deleteTestOrgStockMovements(migratorPrisma, [ownerTenant.organizationId]);
+    await migratorPrisma.inventoryTransaction.deleteMany({
+      where: { organizationId: ownerTenant.organizationId },
+    });
+    await migratorPrisma.outletItemStock.deleteMany({
+      where: { organizationId: ownerTenant.organizationId },
+    });
+    await migratorPrisma.item.deleteMany({
+      where: { organizationId: ownerTenant.organizationId },
+    });
+    await migratorPrisma.outletMembership.deleteMany({
+      where: { organizationId: ownerTenant.organizationId },
+    });
+    await migratorPrisma.organizationMembership.deleteMany({
+      where: { organizationId: ownerTenant.organizationId },
+    });
+    await migratorPrisma.outlet.deleteMany({
+      where: { organizationId: ownerTenant.organizationId },
+    });
+    await migratorPrisma.organization.deleteMany({
+      where: { id: ownerTenant.organizationId },
+    });
+    await migratorPrisma.user.deleteMany({ where: { id: userId } });
     await appPrisma.$disconnect();
     await migratorPrisma.$disconnect();
   });

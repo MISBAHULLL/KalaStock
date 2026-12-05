@@ -9,6 +9,7 @@ import { CatalogModule } from "./modules/catalog/catalog.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
 import { OrganizationsModule } from "./modules/organizations/organizations.module";
 import { PurchasingModule } from "./modules/purchasing/purchasing.module";
+import { RecipesModule } from "./modules/recipes/recipes.module";
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { PurchasingModule } from "./modules/purchasing/purchasing.module";
     CatalogModule,
     InventoryModule,
     PurchasingModule,
+    RecipesModule,
   ],
   controllers: [HealthController],
   providers: [

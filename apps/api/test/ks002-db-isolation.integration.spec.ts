@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { withTenantContext } from "../src/database/tenant-context";
+import { deleteTestOrgStockMovements } from "./helpers/cleanup-ledger";
 
 const testDatabaseUrl =
   process.env["TEST_DATABASE_URL"] ??
@@ -46,30 +47,19 @@ describe("KS-002 PostgreSQL Tenant Isolation & Ledger Immutability", () => {
   });
 
   afterAll(async () => {
-    await migratorPrisma.$executeRawUnsafe(
-      "ALTER TABLE stock_movements DISABLE TRIGGER trg_stock_movements_immutable",
-    );
-    try {
-      await migratorPrisma.stockMovement.deleteMany({
-        where: { organizationId: { in: [orgAId, orgBId] } },
-      });
-      await migratorPrisma.inventoryTransaction.deleteMany({
-        where: { organizationId: { in: [orgAId, orgBId] } },
-      });
-      await migratorPrisma.item.deleteMany({
-        where: { organizationId: { in: [orgAId, orgBId] } },
-      });
-      await migratorPrisma.outlet.deleteMany({
-        where: { id: { in: [outletAId, outletBId] } },
-      });
-      await migratorPrisma.organization.deleteMany({
-        where: { id: { in: [orgAId, orgBId] } },
-      });
-    } finally {
-      await migratorPrisma.$executeRawUnsafe(
-        "ALTER TABLE stock_movements ENABLE TRIGGER trg_stock_movements_immutable",
-      );
-    }
+    await deleteTestOrgStockMovements(migratorPrisma, [orgAId, orgBId]);
+    await migratorPrisma.inventoryTransaction.deleteMany({
+      where: { organizationId: { in: [orgAId, orgBId] } },
+    });
+    await migratorPrisma.item.deleteMany({
+      where: { organizationId: { in: [orgAId, orgBId] } },
+    });
+    await migratorPrisma.outlet.deleteMany({
+      where: { id: { in: [outletAId, outletBId] } },
+    });
+    await migratorPrisma.organization.deleteMany({
+      where: { id: { in: [orgAId, orgBId] } },
+    });
     await appPrisma.$disconnect();
     await migratorPrisma.$disconnect();
   });

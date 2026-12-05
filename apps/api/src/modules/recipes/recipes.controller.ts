@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from "@nestjs/common";
@@ -13,6 +14,7 @@ import {
   createRecipeDraftSchema,
   ERROR_CODES,
   idStringSchema,
+  isoTimestampSchema,
   publishRecipeSchema,
   updateRecipeDraftSchema,
   type CreateRecipeDraftRequest,
@@ -54,6 +56,31 @@ export class RecipesController {
   async listRecipes(@Req() req: AuthenticatedRequest) {
     const items = await this.recipesService.listRecipes(requireTenant(req));
     return { items };
+  }
+
+  @Get(":id/cost")
+  @RequirePermissions(PERMISSIONS.RECIPE_READ, PERMISSIONS.COST_READ)
+  async estimateRecipeCost(
+    @Req() req: AuthenticatedRequest,
+    @Param("id") rawId: string,
+    @Query("asOf") rawAsOf?: string,
+  ) {
+    let asOf: Date | undefined;
+    if (rawAsOf !== undefined && rawAsOf.trim() !== "") {
+      const parsed = isoTimestampSchema.safeParse(rawAsOf);
+      if (!parsed.success) {
+        throw new DomainException(
+          ERROR_CODES.VALIDATION_ERROR,
+          "Parameter asOf harus berupa timestamp ISO-8601 yang valid.",
+        );
+      }
+      asOf = new Date(parsed.data);
+    }
+    return this.recipesService.estimateRecipeCost(
+      requireTenant(req),
+      parseRecipeId(rawId),
+      asOf,
+    );
   }
 
   @Post()

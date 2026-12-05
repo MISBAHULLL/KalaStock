@@ -7,6 +7,7 @@ import {
 } from "@kalastock/contracts";
 import {
   BomGraphError,
+  calculateRecipeCurrentCost,
   computeGrossIngredientQty,
   DomainCalculationError,
   resolveBomConsumption,
@@ -14,13 +15,21 @@ import {
   type BomFulfillmentMode,
   type BomRecipeNode,
   type BomResolutionResult,
+  type RecipeCostCompleteness,
+  type RecipeCostEstimate,
+  type RecipeMarginMetrics,
+  type ResolvedComponentCost,
 } from "@kalastock/domain";
+import { PERMISSIONS } from "../../common/auth/permissions";
 import type { TenantContext } from "../../common/auth/tenant-context.types";
 import { DomainException } from "../../common/errors/domain.exception";
 import { PrismaService } from "../../database/prisma.service";
 import { withTenantContext } from "../../database/tenant-context";
 import {
+  buildComponentCostBasisMap,
   selectEffectiveRecipesAt,
+  type ItemCostReferenceRecord,
+  type OutletStockCostRecord,
   type PublishedRecipeIntervalRecord,
 } from "./recipes.helpers";
 
@@ -38,6 +47,32 @@ export interface RecipeView {
     readonly netQty: string;
     readonly wastePct: string;
   }[];
+}
+
+export interface RecipeCostComponentView extends ResolvedComponentCost {
+  readonly sku: string;
+  readonly name: string;
+  readonly baseUnit: string;
+}
+
+export interface RecipeCostEstimateView {
+  readonly readOnly: true;
+  readonly recipeId: string;
+  readonly recipeVersion: number;
+  readonly recipeStatus: string;
+  readonly outputItemId: string;
+  readonly outputItemSku: string;
+  readonly outputItemName: string;
+  readonly outputBaseUnit: string;
+  readonly asOf: string;
+  readonly yieldQty: string;
+  readonly costCompleteness: RecipeCostCompleteness;
+  readonly totalBatchCost: string | null;
+  readonly unitCost: string | null;
+  readonly unitCostDisplay: string | null;
+  readonly margin: RecipeMarginMetrics;
+  readonly components: readonly RecipeCostComponentView[];
+  readonly missingItemIds: readonly string[];
 }
 
 function mapBomError(err: unknown): never {
@@ -388,6 +423,201 @@ export class RecipesService {
       }),
     );
     return rows.map((r) => this.toView(r));
+  }
+
+  /**
+   * Read-only current recipe cost & margin estimator (FR-COST-002..006, T08, T32, T36, T38).
+   * Works on both DRAFT (recipe builder preview) and PUBLISHED recipes with ZERO inventory mutation.
+   * Requires `cost.read` permission (defense-in-depth alongside controller `@RequirePermissions`).
+   */
+  async estimateRecipeCost(
+    tenant: TenantContext,
+    recipeId: bigint,
+    asOf: Date = new Date(),
+  ): Promise<RecipeCostEstimateView> {
+    if (!tenant.permissions.has(PERMISSIONS.COST_READ)) {
+      throw new DomainException(
+        ERROR_CODES.TENANT_ACCESS_DENIED,
+        "Izin cost.read diperlukan untuk melihat estimasi HPP dan margin resep.",
+      );
+    }
+
+    const loaded = await withTenantContext(this.prisma, tenant.organizationId, async (tx) => {
+      const targetRecipe = await tx.recipe.findUnique({
+        where: { id: recipeId },
+        include: {
+          outputItem: {
+            select: {
+              id: true,
+              sku: true,
+              name: true,
+              baseUnit: true,
+              fulfillmentMode: true,
+              sellingPrice: true,
+            },
+          },
+          ingredients: { orderBy: { id: "asc" } },
+        },
+      });
+      if (!targetRecipe) {
+        throw new DomainException(ERROR_CODES.NOT_FOUND, "Resep tidak ditemukan.");
+      }
+
+      const [items, publishedRecipes, outletStocks, costRefs] = await Promise.all([
+        tx.item.findMany({
+          select: {
+            id: true,
+            sku: true,
+            name: true,
+            baseUnit: true,
+            fulfillmentMode: true,
+          },
+        }),
+        tx.recipe.findMany({
+          where: { status: "PUBLISHED", effectiveFrom: { not: null } },
+          include: {
+            outputItem: { select: { fulfillmentMode: true } },
+            ingredients: true,
+          },
+        }),
+        tx.outletItemStock.findMany({
+          where: { outletId: tenant.outletId },
+          select: {
+            itemId: true,
+            currentQty: true,
+            avgUnitCost: true,
+            lastKnownCost: true,
+            lastMovementId: true,
+          },
+        }),
+        tx.itemCostReference.findMany({
+          where: { outletId: tenant.outletId },
+          select: {
+            id: true,
+            itemId: true,
+            unitCost: true,
+            effectiveAt: true,
+          },
+        }),
+      ]);
+
+      return { targetRecipe, items, publishedRecipes, outletStocks, costRefs };
+    });
+
+    const itemMetaById = new Map(
+      loaded.items.map((item) => [item.id.toString(), item]),
+    );
+    const itemModes = new Map<string, BomFulfillmentMode>(
+      loaded.items.map((item) => [
+        item.id.toString(),
+        item.fulfillmentMode as BomFulfillmentMode,
+      ]),
+    );
+
+    const publishedRecords: PublishedRecipeIntervalRecord[] = loaded.publishedRecipes.map((r) => ({
+      recipeId: r.id.toString(),
+      outputItemId: r.outputItemId.toString(),
+      fulfillmentMode: r.outputItem.fulfillmentMode as BomFulfillmentMode,
+      yieldQty: r.yieldQty.toFixed(6),
+      effectiveFrom: r.effectiveFrom!,
+      effectiveTo: r.effectiveTo,
+      ingredients: r.ingredients.map((i) => ({
+        componentItemId: i.componentItemId.toString(),
+        netQty: i.netQty.toFixed(6),
+        wastePct: i.wastePct.toFixed(6),
+      })),
+    }));
+
+    const effectiveGraph = selectEffectiveRecipesAt(publishedRecords, asOf);
+    const targetOutputId = loaded.targetRecipe.outputItemId.toString();
+    const targetYieldQty = loaded.targetRecipe.yieldQty.toFixed(6);
+
+    // Overlay target recipe (allows costing DRAFT builder previews or historical versions read-only)
+    effectiveGraph.set(targetOutputId, {
+      recipeId: loaded.targetRecipe.id.toString(),
+      outputItemId: targetOutputId,
+      fulfillmentMode: loaded.targetRecipe.outputItem.fulfillmentMode as BomFulfillmentMode,
+      yieldQty: targetYieldQty,
+      ingredients: loaded.targetRecipe.ingredients.map((i) => ({
+        componentItemId: i.componentItemId.toString(),
+        netQty: i.netQty.toFixed(6),
+        wastePct: i.wastePct.toFixed(6),
+      })),
+    });
+
+    let resolution: BomResolutionResult;
+    try {
+      validateRecipeGraph(targetOutputId, effectiveGraph);
+      resolution = resolveBomConsumption(
+        targetOutputId,
+        targetYieldQty,
+        itemModes,
+        effectiveGraph,
+        { expandRootIfStocked: true },
+      );
+    } catch (err) {
+      mapBomError(err);
+    }
+
+    const stockRecords: OutletStockCostRecord[] = loaded.outletStocks.map((s) => ({
+      itemId: s.itemId.toString(),
+      currentQty: s.currentQty.toFixed(6),
+      avgUnitCost: s.avgUnitCost !== null ? s.avgUnitCost.toFixed(10) : null,
+      lastKnownCost: s.lastKnownCost !== null ? s.lastKnownCost.toFixed(10) : null,
+      hasPriorMovement: s.lastMovementId !== null,
+    }));
+
+    const refRecords: ItemCostReferenceRecord[] = loaded.costRefs.map((ref) => ({
+      id: ref.id.toString(),
+      itemId: ref.itemId.toString(),
+      unitCost: ref.unitCost.toFixed(10),
+      effectiveAt: ref.effectiveAt,
+    }));
+
+    const costBasisByItemId = buildComponentCostBasisMap(stockRecords, refRecords);
+
+    let estimate: RecipeCostEstimate;
+    try {
+      estimate = calculateRecipeCurrentCost({
+        yieldQty: targetYieldQty,
+        leaves: resolution.leaves,
+        costBasisByItemId,
+        sellingPrice:
+          loaded.targetRecipe.outputItem.sellingPrice !== null
+            ? loaded.targetRecipe.outputItem.sellingPrice.toFixed(2)
+            : null,
+      });
+    } catch (err) {
+      mapBomError(err);
+    }
+
+    return {
+      readOnly: true,
+      recipeId: loaded.targetRecipe.id.toString(),
+      recipeVersion: loaded.targetRecipe.version,
+      recipeStatus: loaded.targetRecipe.status,
+      outputItemId: targetOutputId,
+      outputItemSku: loaded.targetRecipe.outputItem.sku,
+      outputItemName: loaded.targetRecipe.outputItem.name,
+      outputBaseUnit: loaded.targetRecipe.outputItem.baseUnit,
+      asOf: asOf.toISOString(),
+      yieldQty: estimate.yieldQty,
+      costCompleteness: estimate.costCompleteness,
+      totalBatchCost: estimate.totalBatchCost,
+      unitCost: estimate.unitCost,
+      unitCostDisplay: estimate.unitCostDisplay,
+      margin: estimate.margin,
+      components: estimate.components.map((comp) => {
+        const meta = itemMetaById.get(comp.itemId);
+        return {
+          ...comp,
+          sku: meta?.sku ?? "",
+          name: meta?.name ?? "",
+          baseUnit: meta?.baseUnit ?? "",
+        };
+      }),
+      missingItemIds: estimate.missingItemIds,
+    };
   }
 
   private toView(recipe: {

@@ -11,3 +11,4 @@ export const KalaDecimal = Decimal.clone({
 export type DecimalValue = InstanceType<typeof KalaDecimal>;
 
 export * from "./unit-conversion";
+export * from "./inventory-valuation";

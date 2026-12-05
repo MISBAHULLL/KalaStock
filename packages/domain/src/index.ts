@@ -13,3 +13,4 @@ export type DecimalValue = InstanceType<typeof KalaDecimal>;
 export * from "./unit-conversion";
 export * from "./inventory-valuation";
 export * from "./negative-stock";
+export * from "./recipe-bom";

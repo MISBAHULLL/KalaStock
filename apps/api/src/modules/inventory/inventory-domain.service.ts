@@ -38,7 +38,10 @@ export interface PostInventoryCommand {
   readonly idempotencyKey: string;
   readonly effectiveAt: Date;
   readonly lines: readonly InventoryPostingLine[];
-  readonly beforeCommitHook?: (tx: Prisma.TransactionClient) => Promise<void>;
+  readonly beforeCommitHook?: (
+    tx: Prisma.TransactionClient,
+    inventoryTransactionId: bigint,
+  ) => Promise<void>;
 }
 
 export interface PostedMovementSummary {
@@ -356,7 +359,7 @@ export class InventoryDomainService {
 
       // 7. Optional hook for caller business document update or T19 rollback injection.
       if (command.beforeCommitHook) {
-        await command.beforeCommitHook(tx);
+        await command.beforeCommitHook(tx, txHeader.id);
       }
 
       return {

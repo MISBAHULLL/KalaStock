@@ -8,9 +8,17 @@ import { AuthModule } from "./modules/auth/auth.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
 import { OrganizationsModule } from "./modules/organizations/organizations.module";
+import { PurchasingModule } from "./modules/purchasing/purchasing.module";
 
 @Module({
-  imports: [DatabaseModule, AuthModule, OrganizationsModule, CatalogModule, InventoryModule],
+  imports: [
+    DatabaseModule,
+    AuthModule,
+    OrganizationsModule,
+    CatalogModule,
+    InventoryModule,
+    PurchasingModule,
+  ],
   controllers: [HealthController],
   providers: [
     {

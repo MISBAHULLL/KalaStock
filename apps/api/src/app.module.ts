@@ -4,6 +4,7 @@ import { GlobalHttpExceptionFilter } from "./common/filters/global-http-exceptio
 import { RequestIdMiddleware } from "./common/http/request-id.middleware";
 import { DatabaseModule } from "./database/database.module";
 import { HealthController } from "./health.controller";
+import { AnomaliesModule } from "./modules/anomalies/anomalies.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
@@ -24,6 +25,7 @@ import { SalesModule } from "./modules/sales/sales.module";
     RecipesModule,
     ProductionModule,
     SalesModule,
+    AnomaliesModule,
   ],
   controllers: [HealthController],
   providers: [

@@ -8,6 +8,7 @@ import { AuthModule } from "./modules/auth/auth.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
 import { OrganizationsModule } from "./modules/organizations/organizations.module";
+import { ProductionModule } from "./modules/production/production.module";
 import { PurchasingModule } from "./modules/purchasing/purchasing.module";
 import { RecipesModule } from "./modules/recipes/recipes.module";
 
@@ -20,6 +21,7 @@ import { RecipesModule } from "./modules/recipes/recipes.module";
     InventoryModule,
     PurchasingModule,
     RecipesModule,
+    ProductionModule,
   ],
   controllers: [HealthController],
   providers: [

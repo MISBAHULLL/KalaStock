@@ -5,6 +5,9 @@ import {
   applyNormalReceipt,
   applyPositiveOutflow,
   DomainCalculationError,
+  KalaDecimal,
+  quantizeDecimal,
+  VALUE_SCALE,
   type MovementValuationResult,
   type StockBalanceState,
 } from "@kalastock/domain";
@@ -31,6 +34,12 @@ export type InventoryPostingLine =
       readonly direction: "OUT";
       readonly movementType: string;
       readonly qty: string;
+    }
+  | {
+      readonly itemId: bigint;
+      readonly direction: "IN_FROM_OUTFLOW_TOTAL";
+      readonly movementType: string;
+      readonly qty: string;
     };
 
 export interface PostInventoryCommand {
@@ -41,6 +50,7 @@ export interface PostInventoryCommand {
   readonly beforeCommitHook?: (
     tx: Prisma.TransactionClient,
     inventoryTransactionId: bigint,
+    postedMovements: readonly PostedMovementSummary[],
   ) => Promise<void>;
 }
 
@@ -269,6 +279,8 @@ export class InventoryDomainService {
       // 5. Evaluate each line via pure @kalastock/domain calculators and append immutable ledger rows.
       const postedMovements: PostedMovementSummary[] = [];
       const lastMovementIdByItem = new Map<bigint, bigint>();
+      let accumulatedOutflowCost = new KalaDecimal(0);
+      let sawOutflow = false;
 
       for (const line of command.lines) {
         const currentBalance = balanceByItem.get(line.itemId);
@@ -287,10 +299,29 @@ export class InventoryDomainService {
               receiptQty: line.qty,
               receiptTotalCost: line.totalCost,
             });
-          } else {
+          } else if (line.direction === "OUT") {
             valuation = applyPositiveOutflow({
               balance: currentBalance,
               outflowQty: line.qty,
+            });
+            accumulatedOutflowCost = accumulatedOutflowCost.plus(
+              new KalaDecimal(valuation.valueDelta).abs(),
+            );
+            sawOutflow = true;
+          } else {
+            if (!sawOutflow) {
+              throw new DomainException(
+                ERROR_CODES.VALIDATION_ERROR,
+                "Baris IN_FROM_OUTFLOW_TOTAL memerlukan minimal satu baris OUT sebelumnya.",
+              );
+            }
+            const derivedTotalCost = accumulatedOutflowCost.isZero()
+              ? "0.000000"
+              : quantizeDecimal(accumulatedOutflowCost, VALUE_SCALE);
+            valuation = applyNormalReceipt({
+              balance: currentBalance,
+              receiptQty: line.qty,
+              receiptTotalCost: derivedTotalCost,
             });
           }
         } catch (err) {
@@ -359,7 +390,7 @@ export class InventoryDomainService {
 
       // 7. Optional hook for caller business document update or T19 rollback injection.
       if (command.beforeCommitHook) {
-        await command.beforeCommitHook(tx, txHeader.id);
+        await command.beforeCommitHook(tx, txHeader.id, postedMovements);
       }
 
       return {

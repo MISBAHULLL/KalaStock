@@ -7,11 +7,15 @@ import {
   applySaleConsumption,
   DomainCalculationError,
   KalaDecimal,
+  parseStrictDecimal,
   quantizeDecimal,
+  settleReceiptAgainstDeficits,
   UNIT_COST_SCALE,
   VALUE_SCALE,
   type CostStatus,
   type CreatedDeficitPlan,
+  type OpenDeficitState,
+  type ReceiptSettlementResult,
   type StockBalanceState,
 } from "@kalastock/domain";
 import type { TenantContext } from "../../common/auth/tenant-context.types";
@@ -23,6 +27,7 @@ import {
   computePayloadHash,
   sortUniqueItemIdsForLock,
 } from "./inventory-posting.helpers";
+import { planSettlementLedgerEntries } from "./inventory-settlement.helpers";
 
 export type InventoryPostingLine =
   | {
@@ -105,6 +110,15 @@ interface LockedBalanceRow {
 interface SequenceRow {
   readonly item_id: bigint;
   readonly max_seq: bigint;
+}
+
+interface LockedDeficitRow {
+  readonly id: bigint;
+  readonly sales_item_consumption_id: bigint;
+  readonly sequence: bigint;
+  readonly remaining_qty: Prisma.Decimal;
+  readonly provisional_unit_cost: Prisma.Decimal | null;
+  readonly remaining_provisional_value: Prisma.Decimal;
 }
 
 const MAX_TX_RETRIES = 3;
@@ -310,6 +324,187 @@ export class InventoryDomainService {
             ERROR_CODES.NOT_FOUND,
             `Saldo item ${line.itemId.toString()} tidak ditemukan.`,
           );
+        }
+
+        const currentQtyDec = parseStrictDecimal(currentBalance.currentQty, "currentQty");
+
+        // Receipt against negative stock triggers atomic oldest-first deficit settlement (KS-013, T12-T16, T43-T44).
+        if (
+          (line.direction === "IN" || line.direction === "IN_FROM_OUTFLOW_TOTAL") &&
+          currentQtyDec.lt(0)
+        ) {
+          let receiptTotalCost: string;
+          if (line.direction === "IN") {
+            receiptTotalCost = line.totalCost;
+          } else {
+            if (!sawOutflow) {
+              throw new DomainException(
+                ERROR_CODES.VALIDATION_ERROR,
+                "Baris IN_FROM_OUTFLOW_TOTAL memerlukan minimal satu baris OUT sebelumnya.",
+              );
+            }
+            receiptTotalCost = accumulatedOutflowCost.isZero()
+              ? "0.000000"
+              : quantizeDecimal(accumulatedOutflowCost, VALUE_SCALE);
+          }
+
+          const lockedDeficits = await tx.$queryRaw<LockedDeficitRow[]>`
+            SELECT
+              id,
+              sales_item_consumption_id,
+              sequence,
+              remaining_qty,
+              provisional_unit_cost,
+              remaining_provisional_value
+            FROM negative_stock_deficits
+            WHERE organization_id = ${tenant.organizationId}
+              AND outlet_id = ${tenant.outletId}
+              AND item_id = ${line.itemId}
+              AND remaining_qty > 0
+            ORDER BY sequence ASC, id ASC
+            FOR UPDATE
+          `;
+
+          const deficitConsumptionById = new Map<string, bigint>();
+          const openDeficits: OpenDeficitState[] = lockedDeficits.map((d) => {
+            const idStr = d.id.toString();
+            deficitConsumptionById.set(idStr, d.sales_item_consumption_id);
+            return {
+              id: idStr,
+              sequence: BigInt(d.sequence),
+              remainingQty: d.remaining_qty.toFixed(6),
+              provisionalUnitCost: d.provisional_unit_cost
+                ? d.provisional_unit_cost.toFixed(10)
+                : null,
+              remainingProvisionalValue: d.remaining_provisional_value.toFixed(6),
+            };
+          });
+
+          let settlement: ReceiptSettlementResult;
+          try {
+            settlement = settleReceiptAgainstDeficits({
+              balance: currentBalance,
+              receiptQty: line.qty,
+              receiptTotalCost,
+              openDeficits,
+            });
+          } catch (err) {
+            if (err instanceof DomainCalculationError) {
+              throw mapDomainCalcError(err);
+            }
+            throw err;
+          }
+
+          const ledgerEntries = planSettlementLedgerEntries(
+            currentBalance,
+            line.movementType,
+            settlement,
+          );
+          if (ledgerEntries.length === 0) {
+            throw new DomainException(
+              ERROR_CODES.INTERNAL_ERROR,
+              "Rencana ledger settlement tidak boleh kosong.",
+            );
+          }
+
+          let receiptMovementId: bigint | null = null;
+          let lastCreatedId: bigint | null = null;
+
+          for (const entry of ledgerEntries) {
+            const nextSeq = (seqByItem.get(line.itemId) ?? 0n) + 1n;
+            seqByItem.set(line.itemId, nextSeq);
+
+            const createdMovement = await tx.stockMovement.create({
+              data: {
+                organizationId: tenant.organizationId,
+                outletId: tenant.outletId,
+                itemId: line.itemId,
+                inventoryTransactionId: txHeader.id,
+                movementType: entry.movementType,
+                qtyDelta: entry.qtyDelta,
+                valueDelta: entry.valueDelta,
+                balanceAfter: entry.balanceAfter,
+                valueAfter: entry.valueAfter,
+                unitCostSnapshot: entry.unitCostSnapshot,
+                costStatus: "FINAL",
+                sequence: nextSeq,
+                effectiveAt: command.effectiveAt,
+                postedAt: txHeader.posted_at,
+              },
+            });
+
+            if (entry.isReceiptMovement) {
+              receiptMovementId = createdMovement.id;
+            }
+            lastCreatedId = createdMovement.id;
+
+            postedMovements.push({
+              id: createdMovement.id.toString(),
+              itemId: line.itemId.toString(),
+              movementType: entry.movementType,
+              qtyDelta: entry.qtyDelta,
+              valueDelta: entry.valueDelta,
+              balanceAfter: entry.balanceAfter,
+              valueAfter: entry.valueAfter,
+              unitCostSnapshot: entry.unitCostSnapshot,
+              costStatus: "FINAL",
+              sequence: nextSeq.toString(),
+            });
+          }
+
+          if (receiptMovementId === null || lastCreatedId === null) {
+            throw new DomainException(
+              ERROR_CODES.INTERNAL_ERROR,
+              "Receipt movement untuk settlement gagal dibuat.",
+            );
+          }
+
+          for (const alloc of settlement.allocations) {
+            const deficitBigId = BigInt(alloc.deficitId);
+            await tx.negativeStockDeficit.update({
+              where: { id: deficitBigId },
+              data: {
+                remainingQty: alloc.nextRemainingQty,
+                remainingProvisionalValue: alloc.nextRemainingProvisionalValue,
+                status: alloc.nextStatus,
+              },
+            });
+
+            const createdSettlement = await tx.negativeStockSettlement.create({
+              data: {
+                organizationId: tenant.organizationId,
+                deficitId: deficitBigId,
+                receiptMovementId,
+                qty: alloc.settledQty,
+                receiptValue: alloc.receiptValueAllocated,
+                provisionalValue: alloc.provisionalValueAllocated,
+                postedAt: txHeader.posted_at,
+              },
+            });
+
+            const cogsAdjDec = parseStrictDecimal(alloc.cogsAdjustment, "cogsAdjustment");
+            if (!cogsAdjDec.isZero()) {
+              await tx.costAdjustment.create({
+                data: {
+                  organizationId: tenant.organizationId,
+                  outletId: tenant.outletId,
+                  inventoryTransactionId: txHeader.id,
+                  settlementId: createdSettlement.id,
+                  salesItemConsumptionId: deficitConsumptionById.get(alloc.deficitId) ?? null,
+                  itemId: line.itemId,
+                  amount: alloc.cogsAdjustment,
+                  kind: "NEGATIVE_STOCK_SETTLEMENT",
+                  reason: "Settlement defisit stok negatif dari penerimaan persediaan",
+                  actorId: tenant.userId,
+                  postedAt: txHeader.posted_at,
+                },
+              });
+            }
+          }
+
+          balanceByItem.set(line.itemId, settlement.nextBalance);
+          lastMovementIdByItem.set(line.itemId, lastCreatedId);
+          continue;
         }
 
         let valuation: {

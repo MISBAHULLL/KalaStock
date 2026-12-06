@@ -120,6 +120,12 @@ export const quantityDecimalSchema = createDecimalStringSchema({
   allowZero: false,
 });
 
+export const nonNegativeQuantityDecimalSchema = createDecimalStringSchema({
+  maxScale: 6,
+  allowNegative: false,
+  allowZero: true,
+});
+
 export const signedBalanceDecimalSchema = createDecimalStringSchema({
   maxScale: 6,
   allowNegative: true,

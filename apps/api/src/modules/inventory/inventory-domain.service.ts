@@ -61,6 +61,11 @@ export interface PostInventoryCommand {
   readonly idempotencyKey: string;
   readonly effectiveAt: Date;
   readonly lines: readonly InventoryPostingLine[];
+  /**
+   * Optional optimistic-lock version expectations checked AFTER acquiring FOR UPDATE locks
+   * (FR-COUNT-009 / T27: rejects stale opname baseline with 409 STOCK_COUNT_CONFLICT).
+   */
+  readonly expectedVersions?: ReadonlyMap<bigint, bigint>;
   readonly beforeCommitHook?: (
     tx: Prisma.TransactionClient,
     inventoryTransactionId: bigint,
@@ -105,6 +110,7 @@ interface LockedBalanceRow {
   readonly signed_book_value: Prisma.Decimal;
   readonly avg_unit_cost: Prisma.Decimal | null;
   readonly last_known_cost: Prisma.Decimal | null;
+  readonly version: bigint;
 }
 
 interface SequenceRow {
@@ -255,7 +261,10 @@ export class InventoryDomainService {
       }
 
       const txHeader = inserted[0]!;
-      const lockedItemIds = sortUniqueItemIdsForLock(command.lines.map((line) => line.itemId));
+      const lockedItemIds = sortUniqueItemIdsForLock([
+        ...command.lines.map((line) => line.itemId),
+        ...(command.expectedVersions ? Array.from(command.expectedVersions.keys()) : []),
+      ]);
       if (lockedItemIds.length === 0) {
         throw new DomainException(
           ERROR_CODES.VALIDATION_ERROR,
@@ -278,7 +287,7 @@ export class InventoryDomainService {
 
       // 3. Acquire row-level FOR UPDATE locks in deterministic (outlet_id, item_id) order to prevent deadlocks.
       const lockedRows = await tx.$queryRaw<LockedBalanceRow[]>`
-        SELECT id, item_id, current_qty, signed_book_value, avg_unit_cost, last_known_cost
+        SELECT id, item_id, current_qty, signed_book_value, avg_unit_cost, last_known_cost, version
         FROM outlet_item_stocks
         WHERE organization_id = ${tenant.organizationId}
           AND outlet_id = ${tenant.outletId}
@@ -288,6 +297,7 @@ export class InventoryDomainService {
       `;
 
       const balanceByItem = new Map<bigint, StockBalanceState>();
+      const versionByItem = new Map<bigint, bigint>();
       for (const row of lockedRows) {
         balanceByItem.set(row.item_id, {
           currentQty: row.current_qty.toFixed(6),
@@ -295,6 +305,25 @@ export class InventoryDomainService {
           avgUnitCost: row.avg_unit_cost ? row.avg_unit_cost.toFixed(10) : null,
           lastKnownCost: row.last_known_cost ? row.last_known_cost.toFixed(10) : null,
         });
+        versionByItem.set(row.item_id, BigInt(row.version));
+      }
+
+      // 3b. Enforce optimistic baseline version checks under lock (T27 stale stock opname protection).
+      if (command.expectedVersions && command.expectedVersions.size > 0) {
+        for (const [itemId, expectedVersion] of command.expectedVersions.entries()) {
+          const actualVersion = versionByItem.get(itemId);
+          if (actualVersion === undefined || actualVersion !== expectedVersion) {
+            throw new DomainException(
+              ERROR_CODES.STOCK_COUNT_CONFLICT,
+              `Saldo item ${itemId.toString()} berubah sejak baseline opname dibuat; harap lakukan recount (T27).`,
+              {
+                itemId: itemId.toString(),
+                expectedVersion: expectedVersion.toString(),
+                actualVersion: actualVersion?.toString() ?? null,
+              },
+            );
+          }
+        }
       }
 
       // 4. Read current max movement sequence per locked item.

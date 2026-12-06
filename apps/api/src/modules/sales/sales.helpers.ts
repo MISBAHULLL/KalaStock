@@ -130,4 +130,22 @@ export function computeSalesOrderTotalsAndCostingStatus(
   };
 }
 
+export function computeSalesOrderItemOriginalCogs(
+  consumptionsForLine: readonly ConsumptionCostSnapshot[],
+): string | null {
+  if (consumptionsForLine.length === 0) {
+    return "0.000000";
+  }
+
+  let acc = new KalaDecimal(0);
+  for (const c of consumptionsForLine) {
+    if (c.costStatus === "UNCOSTED" || c.originalCost === null) {
+      return null;
+    }
+    acc = acc.plus(parseStrictDecimal(c.originalCost, "originalCost"));
+  }
+
+  return quantizeDecimal(acc, VALUE_SCALE);
+}
+
 export { DISPLAY_AMOUNT_SCALE, DomainException, ERROR_CODES, KalaDecimal, parseStrictDecimal, quantizeDecimal, VALUE_SCALE };

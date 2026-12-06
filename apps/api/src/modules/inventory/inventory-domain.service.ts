@@ -4,11 +4,14 @@ import { ERROR_CODES } from "@kalastock/contracts";
 import {
   applyNormalReceipt,
   applyPositiveOutflow,
+  applySaleConsumption,
   DomainCalculationError,
   KalaDecimal,
   quantizeDecimal,
+  UNIT_COST_SCALE,
   VALUE_SCALE,
-  type MovementValuationResult,
+  type CostStatus,
+  type CreatedDeficitPlan,
   type StockBalanceState,
 } from "@kalastock/domain";
 import type { TenantContext } from "../../common/auth/tenant-context.types";
@@ -40,6 +43,12 @@ export type InventoryPostingLine =
       readonly direction: "IN_FROM_OUTFLOW_TOTAL";
       readonly movementType: string;
       readonly qty: string;
+    }
+  | {
+      readonly itemId: bigint;
+      readonly direction: "SALE_OUT";
+      readonly movementType: "SALE_OUT";
+      readonly qty: string;
     };
 
 export interface PostInventoryCommand {
@@ -54,6 +63,15 @@ export interface PostInventoryCommand {
   ) => Promise<void>;
 }
 
+export interface SaleAllocationSummary {
+  readonly coveredQty: string;
+  readonly deficitQty: string;
+  readonly knownCogs: string;
+  readonly originalCogs: string | null;
+  readonly costStatus: CostStatus;
+  readonly deficitRecord: CreatedDeficitPlan | null;
+}
+
 export interface PostedMovementSummary {
   readonly id: string;
   readonly itemId: string;
@@ -63,7 +81,9 @@ export interface PostedMovementSummary {
   readonly balanceAfter: string;
   readonly valueAfter: string;
   readonly unitCostSnapshot: string | null;
+  readonly costStatus: CostStatus;
   readonly sequence: string;
+  readonly saleAllocation?: SaleAllocationSummary;
 }
 
 export interface PostInventoryResult {
@@ -214,6 +234,7 @@ export class InventoryDomainService {
             balanceAfter: m.balanceAfter.toFixed(6),
             valueAfter: m.valueAfter.toFixed(6),
             unitCostSnapshot: m.unitCostSnapshot ? m.unitCostSnapshot.toFixed(10) : null,
+            costStatus: m.costStatus as CostStatus,
             sequence: m.sequence.toString(),
           })),
         };
@@ -291,7 +312,14 @@ export class InventoryDomainService {
           );
         }
 
-        let valuation: MovementValuationResult;
+        let valuation: {
+          readonly qtyDelta: string;
+          readonly valueDelta: string;
+          readonly unitCostSnapshot: string | null;
+          readonly nextBalance: StockBalanceState;
+        };
+        let movementCostStatus: CostStatus = "FINAL";
+        let saleAllocation: SaleAllocationSummary | undefined;
         try {
           if (line.direction === "IN") {
             valuation = applyNormalReceipt({
@@ -308,6 +336,33 @@ export class InventoryDomainService {
               new KalaDecimal(valuation.valueDelta).abs(),
             );
             sawOutflow = true;
+          } else if (line.direction === "SALE_OUT") {
+            const saleRes = applySaleConsumption({
+              balance: currentBalance,
+              requiredQty: line.qty,
+            });
+            const effectiveUnitCost =
+              saleRes.originalCogs !== null
+                ? quantizeDecimal(
+                    new KalaDecimal(saleRes.originalCogs).div(new KalaDecimal(line.qty)),
+                    UNIT_COST_SCALE,
+                  )
+                : null;
+            valuation = {
+              qtyDelta: saleRes.qtyDelta,
+              valueDelta: saleRes.valueDelta,
+              unitCostSnapshot: effectiveUnitCost,
+              nextBalance: saleRes.nextBalance,
+            };
+            movementCostStatus = saleRes.costStatus;
+            saleAllocation = {
+              coveredQty: saleRes.coveredQty,
+              deficitQty: saleRes.deficitQty,
+              knownCogs: saleRes.knownCogs,
+              originalCogs: saleRes.originalCogs,
+              costStatus: saleRes.costStatus,
+              deficitRecord: saleRes.deficitRecord,
+            };
           } else {
             if (!sawOutflow) {
               throw new DomainException(
@@ -346,7 +401,7 @@ export class InventoryDomainService {
             balanceAfter: valuation.nextBalance.currentQty,
             valueAfter: valuation.nextBalance.signedBookValue,
             unitCostSnapshot: valuation.unitCostSnapshot,
-            costStatus: "FINAL",
+            costStatus: movementCostStatus,
             sequence: nextSeq,
             effectiveAt: command.effectiveAt,
             postedAt: txHeader.posted_at,
@@ -365,7 +420,9 @@ export class InventoryDomainService {
           balanceAfter: valuation.nextBalance.currentQty,
           valueAfter: valuation.nextBalance.signedBookValue,
           unitCostSnapshot: valuation.unitCostSnapshot,
+          costStatus: movementCostStatus,
           sequence: nextSeq.toString(),
+          ...(saleAllocation ? { saleAllocation } : {}),
         });
       }
 

@@ -4,8 +4,9 @@ import {
   ERROR_CODES,
   isoTimestampSchema,
   quantityDecimalSchema,
+  type SalesOrderLineInput,
 } from "@kalastock/contracts";
-import { parseStrictDecimal } from "@kalastock/domain";
+import { parseStrictDecimal, QUANTITY_SCALE, quantizeDecimal } from "@kalastock/domain";
 import { DomainException } from "../../common/errors/domain.exception";
 import { buildCanonicalReceiptKey } from "../sales/sales.helpers";
 
@@ -295,6 +296,69 @@ export function parseAndGroupSalesCsv(
   };
 }
 
+export interface PosMenuMappingEntry {
+  readonly itemId: string | null;
+  readonly isNonStock: boolean;
+  readonly qtyMultiplier: string;
+}
+
+export type MapCsvReceiptResult =
+  | { readonly ok: true; readonly lines: readonly SalesOrderLineInput[] }
+  | { readonly ok: false; readonly unmappedRowNos: readonly number[] };
+
+export function buildMappingLookupKey(externalItemKey: string, variantKey: string): string {
+  return `${normalizeMappingKey(externalItemKey)}::${
+    variantKey.trim().length > 0 ? normalizeMappingKey(variantKey) : ""
+  }`;
+}
+
+export function mapCsvReceiptRowsToSaleLines(
+  receiptRows: readonly ParsedCsvSalesRow[],
+  mappingByKey: ReadonlyMap<string, PosMenuMappingEntry>,
+): MapCsvReceiptResult {
+  const unmappedRowNos: number[] = [];
+  const lines: SalesOrderLineInput[] = [];
+
+  for (const row of receiptRows) {
+    const key = buildMappingLookupKey(row.externalItemKey, row.variantKey);
+    const mapping = mappingByKey.get(key);
+    if (!mapping) {
+      unmappedRowNos.push(row.rowNo);
+      continue;
+    }
+
+    const scaledQty = quantizeDecimal(
+      parseStrictDecimal(row.quantity, "quantity").times(
+        parseStrictDecimal(mapping.qtyMultiplier, "qtyMultiplier"),
+      ),
+      QUANTITY_SCALE,
+    );
+
+    if (mapping.isNonStock) {
+      lines.push({
+        isNonStock: true,
+        qtySold: scaledQty,
+        unitPrice: row.unitPrice,
+        discount: row.discount,
+      });
+    } else {
+      lines.push({
+        itemId: mapping.itemId!,
+        isNonStock: false,
+        qtySold: scaledQty,
+        unitPrice: row.unitPrice,
+        discount: row.discount,
+      });
+    }
+  }
+
+  if (unmappedRowNos.length > 0) {
+    return { ok: false, unmappedRowNos };
+  }
+
+  return { ok: true, lines };
+}
+
 export {
   buildCanonicalReceiptKey,
   currencyDecimalSchema,
@@ -302,5 +366,7 @@ export {
   ERROR_CODES,
   isoTimestampSchema,
   parseStrictDecimal,
+  QUANTITY_SCALE,
   quantityDecimalSchema,
+  quantizeDecimal,
 };

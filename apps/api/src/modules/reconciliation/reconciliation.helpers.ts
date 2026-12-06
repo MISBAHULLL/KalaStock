@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { ERROR_CODES } from "@kalastock/contracts";
+import { ERROR_CODES, type WasteReason } from "@kalastock/contracts";
 import {
+  KalaDecimal,
   parseStrictDecimal,
   QUANTITY_SCALE,
   quantizeDecimal,
@@ -162,4 +163,46 @@ export function planStockCountAdjustments(
   };
 }
 
-export { DomainException, ERROR_CODES, parseStrictDecimal, QUANTITY_SCALE, quantizeDecimal, VALUE_SCALE };
+export interface WasteLeafRequirement {
+  readonly itemId: bigint;
+  readonly qty: string;
+}
+
+export function buildWastePostingLines(
+  reason: WasteReason,
+  leaves: readonly WasteLeafRequirement[],
+): InventoryPostingLine[] {
+  if (leaves.length === 0) {
+    throw new DomainException(
+      ERROR_CODES.VALIDATION_ERROR,
+      "Minimal satu item bahan diperlukan untuk pencatatan waste.",
+    );
+  }
+
+  const movementType = reason === "INTERNAL_USE" ? "INTERNAL_USE_OUT" : "WASTE_OUT";
+  const qtyByItem = new Map<bigint, InstanceType<typeof KalaDecimal>>();
+
+  for (const leaf of leaves) {
+    const qtyDec = parseStrictDecimal(leaf.qty, "qty");
+    if (qtyDec.lte(0)) {
+      throw new DomainException(
+        ERROR_CODES.VALIDATION_ERROR,
+        "Kuantitas waste harus lebih besar dari 0.",
+      );
+    }
+    const prev = qtyByItem.get(leaf.itemId) ?? new KalaDecimal(0);
+    qtyByItem.set(leaf.itemId, prev.plus(qtyDec));
+  }
+
+  const sortedIds = Array.from(qtyByItem.keys()).sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+
+  return sortedIds.map((itemId) => ({
+    itemId,
+    direction: "OUT",
+    movementType,
+    qty: quantizeDecimal(qtyByItem.get(itemId)!, QUANTITY_SCALE),
+  }));
+}
+export { DomainException, ERROR_CODES, KalaDecimal, parseStrictDecimal, QUANTITY_SCALE, quantizeDecimal, VALUE_SCALE };

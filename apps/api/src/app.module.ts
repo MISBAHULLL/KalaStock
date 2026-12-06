@@ -13,6 +13,7 @@ import { OrganizationsModule } from "./modules/organizations/organizations.modul
 import { ProductionModule } from "./modules/production/production.module";
 import { PurchasingModule } from "./modules/purchasing/purchasing.module";
 import { RecipesModule } from "./modules/recipes/recipes.module";
+import { ReconciliationModule } from "./modules/reconciliation/reconciliation.module";
 import { SalesModule } from "./modules/sales/sales.module";
 
 @Module({
@@ -28,6 +29,7 @@ import { SalesModule } from "./modules/sales/sales.module";
     SalesModule,
     AnomaliesModule,
     ImportsModule,
+    ReconciliationModule,
   ],
   controllers: [HealthController],
   providers: [

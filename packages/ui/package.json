@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "tsc --noEmit -p tsconfig.json",
-    "test": "echo \"ui tests pending KS-021\""
+    "test": "pnpm build && node --test test/formatters.test.cjs"
   },
   "devDependencies": {
     "typescript": "~5.8.2"

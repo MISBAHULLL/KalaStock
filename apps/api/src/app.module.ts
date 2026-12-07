@@ -18,6 +18,7 @@ import { RecipesModule } from "./modules/recipes/recipes.module";
 import { ReconciliationModule } from "./modules/reconciliation/reconciliation.module";
 import { ReportsModule } from "./modules/reports/reports.module";
 import { SalesModule } from "./modules/sales/sales.module";
+import { TeamModule } from "./modules/team/team.module";
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { SalesModule } from "./modules/sales/sales.module";
     CorrectionsModule,
     ReportsModule,
     NotificationsModule,
+    TeamModule,
   ],
   controllers: [HealthController],
   providers: [

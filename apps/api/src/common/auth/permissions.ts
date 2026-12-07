@@ -34,6 +34,10 @@ export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 
 export const ORG_ROLES = {
   OWNER: "OWNER",
+  MANAGER: "MANAGER",
+  INVENTORY_STAFF: "INVENTORY_STAFF",
+  SALES_STAFF: "SALES_STAFF",
+  /** Backward-compatible MVP operational staff role. */
   STAFF: "STAFF",
 } as const;
 
@@ -42,13 +46,61 @@ export type OrgRole = (typeof ORG_ROLES)[keyof typeof ORG_ROLES];
 const ALL_PERMISSIONS: readonly Permission[] = Object.values(PERMISSIONS);
 
 /**
- * MVP role-to-permission matrix (PRD §2, SDD §4 & T36):
- * - OWNER has full permissions including cost.read, approval, and team management.
- * - STAFF has operational permissions ONLY (no cost.read, cost.adjust, correction.approve,
- *   audit.read, settings.write, or team.manage).
+ * V1 Granular RBAC matrix aligned with docs/PRD.md §2, docs/SDD.md §4 & T36:
+ * - OWNER: full permissions including cost.read, cost.adjust, correction.approve, settings.write, team.manage, audit.read.
+ * - MANAGER: operations + recipe publishing + cost/report/audit visibility (NO team.manage, settings.write, cost.adjust, or correction.approve).
+ * - INVENTORY_STAFF: purchasing, inventory, production, waste/opname (NO cost.read, NO sales.*, NO approvals/team/audit).
+ * - SALES_STAFF: manual sales & POS CSV import (NO cost.read, NO purchasing/production, NO approvals/team/audit).
+ * - STAFF: backward-compatible MVP operational staff role (NO cost.read, NO approvals/team/settings/audit).
  */
 const ROLE_PERMISSION_MAP: Record<OrgRole, ReadonlySet<Permission>> = {
   OWNER: new Set<Permission>(ALL_PERMISSIONS),
+  MANAGER: new Set<Permission>([
+    PERMISSIONS.CATALOG_READ,
+    PERMISSIONS.CATALOG_WRITE,
+    PERMISSIONS.PURCHASE_READ,
+    PERMISSIONS.PURCHASE_WRITE,
+    PERMISSIONS.PURCHASE_POST,
+    PERMISSIONS.INVENTORY_READ,
+    PERMISSIONS.INVENTORY_WRITE,
+    PERMISSIONS.INVENTORY_POST,
+    PERMISSIONS.RECIPE_READ,
+    PERMISSIONS.RECIPE_WRITE,
+    PERMISSIONS.RECIPE_PUBLISH,
+    PERMISSIONS.PRODUCTION_READ,
+    PERMISSIONS.PRODUCTION_WRITE,
+    PERMISSIONS.PRODUCTION_POST,
+    PERMISSIONS.SALES_READ,
+    PERMISSIONS.SALES_WRITE,
+    PERMISSIONS.SALES_POST,
+    PERMISSIONS.SALES_IMPORT,
+    PERMISSIONS.MAPPING_WRITE,
+    PERMISSIONS.COST_READ,
+    PERMISSIONS.CORRECTION_WRITE,
+    PERMISSIONS.AUDIT_READ,
+  ]),
+  INVENTORY_STAFF: new Set<Permission>([
+    PERMISSIONS.CATALOG_READ,
+    PERMISSIONS.PURCHASE_READ,
+    PERMISSIONS.PURCHASE_WRITE,
+    PERMISSIONS.PURCHASE_POST,
+    PERMISSIONS.INVENTORY_READ,
+    PERMISSIONS.INVENTORY_WRITE,
+    PERMISSIONS.INVENTORY_POST,
+    PERMISSIONS.RECIPE_READ,
+    PERMISSIONS.PRODUCTION_READ,
+    PERMISSIONS.PRODUCTION_WRITE,
+    PERMISSIONS.PRODUCTION_POST,
+  ]),
+  SALES_STAFF: new Set<Permission>([
+    PERMISSIONS.CATALOG_READ,
+    PERMISSIONS.INVENTORY_READ,
+    PERMISSIONS.RECIPE_READ,
+    PERMISSIONS.SALES_READ,
+    PERMISSIONS.SALES_WRITE,
+    PERMISSIONS.SALES_POST,
+    PERMISSIONS.SALES_IMPORT,
+  ]),
   STAFF: new Set<Permission>([
     PERMISSIONS.CATALOG_READ,
     PERMISSIONS.PURCHASE_READ,
@@ -67,7 +119,13 @@ const ROLE_PERMISSION_MAP: Record<OrgRole, ReadonlySet<Permission>> = {
 };
 
 export function isOrgRole(value: string): value is OrgRole {
-  return value === ORG_ROLES.OWNER || value === ORG_ROLES.STAFF;
+  return (
+    value === ORG_ROLES.OWNER ||
+    value === ORG_ROLES.MANAGER ||
+    value === ORG_ROLES.INVENTORY_STAFF ||
+    value === ORG_ROLES.SALES_STAFF ||
+    value === ORG_ROLES.STAFF
+  );
 }
 
 export function getPermissionsForRole(role: OrgRole): ReadonlySet<Permission> {

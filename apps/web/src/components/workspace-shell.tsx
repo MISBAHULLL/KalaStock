@@ -23,6 +23,7 @@ const PRIMARY_NAV: readonly NavItem[] = [
   { href: "/recipes", label: "Recipes & HPP", icon: "book" },
   { href: "/production", label: "Production", icon: "layers" },
   { href: "/sales", label: "Sales", icon: "receipt" },
+  { href: "/reports", label: "Reports", icon: "book" },
   { href: "/imports", label: "CSV Import", icon: "upload" },
   { href: "/reconciliation", label: "Opname & Waste", icon: "check" },
 ];

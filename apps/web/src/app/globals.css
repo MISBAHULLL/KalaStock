@@ -1,23 +1,75 @@
 :root {
-  --ks-primary: #0f766e;
-  --ks-primary-hover: #115e59;
-  --ks-primary-soft: #ccfbf1;
-  --ks-text: #0f172a;
-  --ks-muted: #475569;
-  --ks-surface: #f8fafc;
+  /* 1. Brand — Modern Minimal Pastel SaaS (synced with packages/ui/src/tokens.ts) */
+  --ks-primary: #daf39f;
+  --ks-primary-hover: #c6e77e;
+  --ks-primary-active: #afd65b;
+  --ks-primary-soft: #edf8d0;
+  --ks-primary-foreground: #172019;
+  --ks-primary-strong: #3f6212;
+
+  --ks-secondary: #ebd4ff;
+  --ks-secondary-hover: #d8b4fe;
+  --ks-secondary-soft: #faf5ff;
+  --ks-secondary-foreground: #172019;
+
+  --ks-tertiary: #ffdeb1;
+  --ks-tertiary-hover: #fdba74;
+  --ks-tertiary-soft: #fff7ed;
+  --ks-tertiary-foreground: #172019;
+
+  --ks-accent: #cce7f5;
+  --ks-accent-hover: #a5d8ef;
+  --ks-accent-soft: #f0f9ff;
+  --ks-accent-foreground: #172019;
+
+  /* 2. Neutral & Surface */
+  --ks-text: #171717;
+  --ks-text-secondary: #404040;
+  --ks-muted: #525252;
+  --ks-placeholder: #737373;
+
+  --ks-surface: #f6f6f6;
+  --ks-surface-secondary: #f0f0f0;
   --ks-card: #ffffff;
-  --ks-border: #cbd5e1;
+
+  --ks-border: #e5e5e5;
+  --ks-border-strong: #d4d4d4;
+  --ks-input-border: #737373;
+
+  /* 3. Interaction & Sidebar */
+  --ks-focus-ring: #3f6212;
+  --ks-disabled-bg: #e5e5e5;
+  --ks-disabled-text: #737373;
+  --ks-inverse: #171717;
+  --ks-inverse-foreground: #ffffff;
+
+  --ks-sidebar: #f6f6f6;
+  --ks-sidebar-fg: #171717;
+  --ks-sidebar-hover: #edf8d0;
+  --ks-sidebar-active: #daf39f;
+  --ks-sidebar-active-fg: #172019;
+  --ks-sidebar-border: #e5e5e5;
+
+  /* 4. Semantic Status */
+  --ks-success-bg: #dcfce7;
+  --ks-success-text: #166534;
   --ks-warning-bg: #fef3c7;
   --ks-warning-text: #92400e;
   --ks-danger-bg: #fee2e2;
   --ks-danger-text: #b91c1c;
-  --ks-success-bg: #dcfce7;
-  --ks-success-text: #166534;
   --ks-info-bg: #e0f2fe;
   --ks-info-text: #075985;
+  --ks-neutral-bg: #f0f0f0;
+  --ks-neutral-text: #404040;
+
+  /* 5. Radii & Shadows */
   --ks-radius-sm: 6px;
   --ks-radius-md: 8px;
   --ks-radius-lg: 12px;
+  --ks-radius-xl: 16px;
+  --ks-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --ks-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.05);
+  --ks-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
 }
 
 * {
@@ -28,7 +80,7 @@ html,
 body {
   margin: 0;
   padding: 0;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans, system-ui), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background-color: var(--ks-surface);
   color: var(--ks-text);
   line-height: 1.5;
@@ -41,7 +93,7 @@ a {
 }
 
 :focus-visible {
-  outline: 2px solid var(--ks-primary);
+  outline: 2px solid var(--ks-focus-ring);
   outline-offset: 2px;
 }
 
@@ -56,10 +108,11 @@ a {
 }
 
 .ks-sidebar {
-  width: 248px;
+  width: 256px;
   flex-shrink: 0;
-  background-color: var(--ks-card);
-  border-right: 1px solid var(--ks-border);
+  background-color: var(--ks-sidebar);
+  color: var(--ks-sidebar-fg);
+  border-right: 1px solid var(--ks-sidebar-border);
   padding: 20px 14px;
   display: flex;
   flex-direction: column;
@@ -107,21 +160,22 @@ a {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 9px 12px;
   border-radius: var(--ks-radius-md);
   font-size: 14px;
   font-weight: 500;
-  color: var(--ks-text);
+  color: var(--ks-sidebar-fg);
+  transition: background-color 120ms cubic-bezier(0, 0, 0.2, 1);
 }
 
 .ks-nav-link:hover {
-  background-color: var(--ks-surface);
+  background-color: var(--ks-sidebar-hover);
 }
 
 .ks-nav-link[data-active="true"] {
-  background-color: var(--ks-primary-soft);
-  color: var(--ks-primary);
-  font-weight: 600;
+  background-color: var(--ks-sidebar-active);
+  color: var(--ks-sidebar-active-fg);
+  font-weight: 700;
 }
 
 /* Cards, Grids, Buttons & Form Controls */
@@ -130,6 +184,7 @@ a {
   border: 1px solid var(--ks-border);
   border-radius: var(--ks-radius-lg);
   padding: 20px;
+  box-shadow: var(--ks-shadow-xs);
 }
 
 .ks-grid-metrics {
@@ -155,30 +210,49 @@ a {
   font-weight: 600;
   border: 1px solid transparent;
   cursor: pointer;
+  transition: background-color 120ms cubic-bezier(0, 0, 0.2, 1),
+    border-color 120ms cubic-bezier(0, 0, 0.2, 1);
 }
 
 .ks-btn:disabled {
-  opacity: 0.55;
+  background-color: var(--ks-disabled-bg);
+  color: var(--ks-disabled-text);
+  border-color: var(--ks-border);
   cursor: not-allowed;
 }
 
 .ks-btn-primary {
   background-color: var(--ks-primary);
-  color: #ffffff;
+  color: var(--ks-primary-foreground);
+  border-color: var(--ks-primary-hover);
 }
 
 .ks-btn-primary:hover:not(:disabled) {
   background-color: var(--ks-primary-hover);
 }
 
+.ks-btn-primary:active:not(:disabled) {
+  background-color: var(--ks-primary-active);
+}
+
 .ks-btn-secondary {
   background-color: var(--ks-card);
   color: var(--ks-text);
-  border-color: var(--ks-border);
+  border-color: var(--ks-border-strong);
 }
 
 .ks-btn-secondary:hover:not(:disabled) {
-  background-color: var(--ks-surface);
+  background-color: var(--ks-surface-secondary);
+}
+
+.ks-btn-lavender {
+  background-color: var(--ks-secondary);
+  color: var(--ks-secondary-foreground);
+  border-color: var(--ks-secondary-hover);
+}
+
+.ks-btn-lavender:hover:not(:disabled) {
+  background-color: var(--ks-secondary-hover);
 }
 
 .ks-field {
@@ -198,12 +272,17 @@ a {
 .ks-textarea {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid var(--ks-border);
+  border: 1px solid var(--ks-input-border);
   border-radius: var(--ks-radius-sm);
   font-size: 14px;
   font-family: inherit;
   background-color: var(--ks-card);
   color: var(--ks-text);
+}
+
+.ks-input::placeholder,
+.ks-textarea::placeholder {
+  color: var(--ks-placeholder);
 }
 
 .ks-helper {
@@ -216,7 +295,7 @@ a {
   display: inline-flex;
   align-items: center;
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: 9999px;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -243,9 +322,8 @@ a {
 }
 
 .ks-badge[data-tone="neutral"] {
-  background-color: var(--ks-surface);
-  color: var(--ks-muted);
-  border: 1px solid var(--ks-border);
+  background-color: var(--ks-neutral-bg);
+  color: var(--ks-neutral-text);
 }
 
 .ks-alert {
@@ -327,8 +405,8 @@ a {
     inset: 0 auto 0 0;
     z-index: 40;
     transform: translateX(-100%);
-    transition: transform 0.2s ease;
-    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+    transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.1);
   }
 
   .ks-sidebar[data-open="true"] {
@@ -345,7 +423,9 @@ a {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ks-sidebar {
+  .ks-sidebar,
+  .ks-nav-link,
+  .ks-btn {
     transition: none;
   }
 }

@@ -88,7 +88,34 @@ export function WorkspaceShell({
         aria-label="Navigasi utama KalaStock"
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <Link href="/dashboard" style={{ fontSize: "20px", fontWeight: 800, color: "var(--ks-primary)" }}>
+          <Link
+            href="/dashboard"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              fontSize: "20px",
+              fontWeight: 800,
+              color: "var(--ks-text)",
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: "26px",
+                height: "26px",
+                borderRadius: "8px",
+                backgroundColor: "var(--ks-primary)",
+                color: "var(--ks-primary-foreground)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: "14px",
+                fontWeight: 800,
+              }}
+            >
+              K
+            </span>
             KalaStock
           </Link>
           <button

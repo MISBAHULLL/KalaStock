@@ -36,12 +36,14 @@ export type InventoryPostingLine =
       readonly movementType: string;
       readonly qty: string;
       readonly totalCost: string;
+      readonly reversalOfId?: bigint;
     }
   | {
       readonly itemId: bigint;
       readonly direction: "OUT";
       readonly movementType: string;
       readonly qty: string;
+      readonly reversalOfId?: bigint;
     }
   | {
       readonly itemId: bigint;
@@ -613,6 +615,9 @@ export class InventoryDomainService {
         const nextSeq = (seqByItem.get(line.itemId) ?? 0n) + 1n;
         seqByItem.set(line.itemId, nextSeq);
 
+        const reversalOfId =
+          line.direction === "IN" || line.direction === "OUT" ? (line.reversalOfId ?? null) : null;
+
         const createdMovement = await tx.stockMovement.create({
           data: {
             organizationId: tenant.organizationId,
@@ -627,6 +632,7 @@ export class InventoryDomainService {
             unitCostSnapshot: valuation.unitCostSnapshot,
             costStatus: movementCostStatus,
             sequence: nextSeq,
+            reversalOfId,
             effectiveAt: command.effectiveAt,
             postedAt: txHeader.posted_at,
           },

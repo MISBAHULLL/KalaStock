@@ -10,6 +10,7 @@ import { CatalogModule } from "./modules/catalog/catalog.module";
 import { CorrectionsModule } from "./modules/corrections/corrections.module";
 import { ImportsModule } from "./modules/imports/imports.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
+import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { OrganizationsModule } from "./modules/organizations/organizations.module";
 import { ProductionModule } from "./modules/production/production.module";
 import { PurchasingModule } from "./modules/purchasing/purchasing.module";
@@ -34,6 +35,7 @@ import { SalesModule } from "./modules/sales/sales.module";
     ReconciliationModule,
     CorrectionsModule,
     ReportsModule,
+    NotificationsModule,
   ],
   controllers: [HealthController],
   providers: [

@@ -145,6 +145,9 @@ export class InventoryQueryService {
         },
         orderBy: { id: "desc" },
         take: limit + 1,
+        include: {
+          item: { select: { sku: true, name: true, baseUnit: true } },
+        },
       }),
     );
 
@@ -157,6 +160,9 @@ export class InventoryQueryService {
         {
           id: row.id.toString(),
           itemId: row.itemId.toString(),
+          sku: row.item.sku,
+          name: row.item.name,
+          baseUnit: row.item.baseUnit,
           inventoryTransactionId: row.inventoryTransactionId.toString(),
           movementType: row.movementType,
           qtyDelta: row.qtyDelta.toFixed(6),

@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
+import { ERROR_CODES } from "@kalastock/contracts";
 import {
+  DISPLAY_AMOUNT_SCALE,
   parseStrictDecimal,
   QUANTITY_SCALE,
   quantizeDecimal,
   VALUE_SCALE,
 } from "@kalastock/domain";
+import { DomainException } from "../../common/errors/domain.exception";
 import type { InventoryPostingLine } from "../inventory/inventory-domain.service";
 
 export interface OriginalMovementForReversal {
@@ -118,4 +121,53 @@ export function evaluateReversalSafety(
   };
 }
 
-export { parseStrictDecimal, QUANTITY_SCALE, quantizeDecimal, VALUE_SCALE };
+export interface ValidatedRefundTotals {
+  readonly refundAmount: string;
+  readonly totalRefundedAfter: string;
+  readonly effectiveNetRevenueAfterRefunds: string;
+}
+
+export function validateSalesRefundAmount(
+  netRevenue: string,
+  alreadyRefundedTotal: string,
+  requestedAmount: string,
+): ValidatedRefundTotals {
+  const netDec = parseStrictDecimal(netRevenue, "netRevenue");
+  const prevRefundedDec = parseStrictDecimal(alreadyRefundedTotal, "alreadyRefundedTotal");
+  const reqDec = parseStrictDecimal(requestedAmount, "requestedAmount");
+
+  if (reqDec.lte(0)) {
+    throw new DomainException(
+      ERROR_CODES.VALIDATION_ERROR,
+      "Nominal refund harus lebih besar dari 0.",
+    );
+  }
+
+  const nextTotalDec = prevRefundedDec.plus(reqDec);
+  if (nextTotalDec.gt(netDec)) {
+    throw new DomainException(
+      ERROR_CODES.VALIDATION_ERROR,
+      "Total refund tidak boleh melebihi netRevenue transaksi penjualan.",
+    );
+  }
+
+  const effectiveNetDec = netDec.minus(nextTotalDec);
+
+  return {
+    refundAmount: quantizeDecimal(reqDec, DISPLAY_AMOUNT_SCALE),
+    totalRefundedAfter: quantizeDecimal(nextTotalDec, DISPLAY_AMOUNT_SCALE),
+    effectiveNetRevenueAfterRefunds: effectiveNetDec.isZero()
+      ? "0.00"
+      : quantizeDecimal(effectiveNetDec, DISPLAY_AMOUNT_SCALE),
+  };
+}
+
+export {
+  DISPLAY_AMOUNT_SCALE,
+  DomainException,
+  ERROR_CODES,
+  parseStrictDecimal,
+  QUANTITY_SCALE,
+  quantizeDecimal,
+  VALUE_SCALE,
+};

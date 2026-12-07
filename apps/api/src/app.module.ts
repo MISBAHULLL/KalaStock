@@ -7,6 +7,7 @@ import { HealthController } from "./health.controller";
 import { AnomaliesModule } from "./modules/anomalies/anomalies.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
+import { CorrectionsModule } from "./modules/corrections/corrections.module";
 import { ImportsModule } from "./modules/imports/imports.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
 import { OrganizationsModule } from "./modules/organizations/organizations.module";
@@ -30,6 +31,7 @@ import { SalesModule } from "./modules/sales/sales.module";
     AnomaliesModule,
     ImportsModule,
     ReconciliationModule,
+    CorrectionsModule,
   ],
   controllers: [HealthController],
   providers: [

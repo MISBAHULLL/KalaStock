@@ -97,6 +97,23 @@ a {
   outline-offset: 2px;
 }
 
+.ks-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--ks-radius-md);
+  background-color: var(--ks-inverse);
+  color: var(--ks-inverse-foreground);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ks-skip-link:focus {
+  left: 12px;
+}
+
 .ks-tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -661,6 +678,31 @@ a {
 
   .ks-activity-row {
     grid-template-columns: 1fr auto;
+  }
+
+  .ks-btn,
+  .ks-input,
+  .ks-nav-link {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 420px) {
+  .ks-topbar {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .ks-content {
+    padding: 12px;
+  }
+
+  .ks-page-title {
+    font-size: 24px;
+  }
+
+  .ks-card {
+    padding: 16px;
   }
 }
 

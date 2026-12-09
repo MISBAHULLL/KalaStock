@@ -30,7 +30,10 @@ const PRIMARY_NAV: readonly NavItem[] = [
 
 const SECONDARY_NAV: readonly NavItem[] = [
   { href: "/catalog", label: "Katalog Item", icon: "tag" },
-  { href: "/anomalies", label: "Anomali & Notifikasi", icon: "bell" },
+  { href: "/anomalies", label: "Anomali", icon: "bell" },
+  { href: "/team", label: "Team & Audit", icon: "check" },
+  { href: "/settings", label: "Settings", icon: "layers" },
+  { href: "/ui-kit", label: "UI Kit", icon: "grid" },
 ];
 
 function NavIcon({ name }: { readonly name: NavItem["icon"] }) {
@@ -149,6 +152,17 @@ export function WorkspaceShell({
     setTenant(getSavedTenantSelector());
   }, []);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [menuOpen]);
+
   async function handleLogout() {
     setLoggingOut(true);
     try {
@@ -164,6 +178,9 @@ export function WorkspaceShell({
 
   return (
     <div className="ks-shell">
+      <a href="#main-content" className="ks-skip-link">
+        Lewati ke konten utama
+      </a>
       <aside
         className="ks-sidebar"
         data-open={menuOpen ? "true" : "false"}
@@ -211,6 +228,7 @@ export function WorkspaceShell({
                 href={item.href}
                 className="ks-nav-link"
                 data-active={isActive ? "true" : "false"}
+                aria-current={isActive ? "page" : undefined}
                 onClick={() => setMenuOpen(false)}
               >
                 <NavIcon name={item.icon} />
@@ -229,6 +247,7 @@ export function WorkspaceShell({
                 href={item.href}
                 className="ks-nav-link"
                 data-active={isActive ? "true" : "false"}
+                aria-current={isActive ? "page" : undefined}
                 onClick={() => setMenuOpen(false)}
               >
                 <NavIcon name={item.icon} />
@@ -326,7 +345,7 @@ export function WorkspaceShell({
           </div>
         </header>
 
-        <main className="ks-content">
+        <main id="main-content" className="ks-content" tabIndex={-1}>
           <div className="ks-page-header">
             <div>
               <h1 className="ks-page-title">{pageTitle}</h1>

@@ -1,0 +1,119 @@
+name: KalaStock CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: kalastock-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-typecheck-unit:
+    name: Typecheck & Pure Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build & test @kalastock/contracts (incl. OpenAPI check)
+        run: |
+          pnpm --filter @kalastock/contracts build
+          pnpm --filter @kalastock/contracts test
+
+      - name: Build & test @kalastock/domain (39 pure domain tests)
+        run: pnpm --filter @kalastock/domain test
+
+      - name: Build & test @kalastock/ui (formatters & WCAG 2.2 AA contrast audit)
+        run: pnpm --filter @kalastock/ui test
+
+      - name: Typecheck API & Web
+        run: |
+          pnpm --filter @kalastock/api exec prisma generate
+          pnpm --filter @kalastock/api typecheck
+          pnpm --filter @kalastock/web typecheck
+
+  pg-integration:
+    name: PostgreSQL 17 Integration & RLS Suite
+    needs: lint-typecheck-unit
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kalastock_migrator
+          POSTGRES_PASSWORD: kalastock_migrator_pass
+          POSTGRES_DB: kalastock_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U kalastock_migrator -d kalastock_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared workspace packages
+        run: |
+          pnpm --filter @kalastock/contracts build
+          pnpm --filter @kalastock/domain build
+          pnpm --filter @kalastock/api exec prisma generate
+
+      - name: Bootstrap least-privilege kalastock_app role & apply migrations
+        env:
+          DATABASE_URL: postgresql://kalastock_migrator:kalastock_migrator_pass@localhost:5432/kalastock_test?schema=public
+        run: |
+          PGPASSWORD=kalastock_migrator_pass psql -h localhost -U kalastock_migrator -d kalastock_test -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'kalastock_app') THEN CREATE ROLE kalastock_app LOGIN PASSWORD 'kalastock_dev_pass' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS; END IF; END \$\$;"
+          pnpm --filter @kalastock/api exec prisma migrate deploy
+
+      - name: Run full API integration suite as least-privilege kalastock_app
+        env:
+          TEST_DATABASE_URL: postgresql://kalastock_app:kalastock_dev_pass@localhost:5432/kalastock_test?schema=public
+          MIGRATION_DATABASE_URL: postgresql://kalastock_migrator:kalastock_migrator_pass@localhost:5432/kalastock_test?schema=public
+        run: pnpm --filter @kalastock/api test
+
+  build-web:
+    name: Next.js 15 Production Build
+    needs: lint-typecheck-unit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages & Next.js production bundle
+        run: |
+          pnpm --filter @kalastock/contracts build
+          pnpm --filter @kalastock/ui build
+          pnpm --filter @kalastock/web build

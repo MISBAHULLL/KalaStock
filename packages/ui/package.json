@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "tsc --noEmit -p tsconfig.json",
-    "test": "pnpm build && node --test test/formatters.test.cjs"
+    "test": "pnpm build && node --test test/formatters.test.cjs test/contrast.test.cjs"
   },
   "devDependencies": {
     "typescript": "~5.8.2"

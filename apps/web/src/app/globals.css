@@ -2571,12 +2571,371 @@ a {
 
 /* Spacious Below-the-Fold Rhythm (No cramped wall of cards!) */
 .ks-lp-below {
-  max-width: 1140px;
+  max-width: 1220px;
   margin: 0 auto;
-  padding: 72px 24px 64px;
+  padding: 84px 24px 64px;
   display: flex;
   flex-direction: column;
-  gap: 92px;
+  gap: 104px;
+}
+
+/* ============================================================================
+ * Editorial "Arsitektur Ledger F&B" Showcase (Soft Dreamy Pastel Cards)
+ * ============================================================================ */
+.ks-arch-section {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 44px;
+}
+
+.ks-arch-bg-cloud {
+  position: absolute;
+  top: 20px;
+  right: -40px;
+  width: 340px;
+  height: auto;
+  opacity: 0.42;
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(1px);
+}
+
+.ks-arch-header {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  max-width: 680px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.ks-arch-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ks-muted);
+}
+
+.ks-arch-headline {
+  margin: 0;
+  font-family: var(--font-serif, Georgia), serif;
+  font-size: clamp(34px, 4.6vw, 56px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--ks-text);
+}
+
+.ks-arch-subtitle {
+  margin: 4px 0 0;
+  max-width: 520px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ks-muted);
+}
+
+.ks-arch-grid {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.ks-arch-card {
+  position: relative;
+  border-radius: 24px;
+  padding: 28px 20px 0;
+  min-height: 390px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border: 1px solid rgba(23, 32, 25, 0.06);
+  box-shadow: 0 14px 36px rgba(23, 32, 25, 0.05);
+}
+
+.ks-arch-card-lavender {
+  background: linear-gradient(180deg, #e7d4ff 0%, #dcc3ff 55%, #f3e8ff 100%);
+}
+
+.ks-arch-card-sky {
+  background: linear-gradient(180deg, #bfe3f7 0%, #cce7f5 52%, #a6d7f2 100%);
+}
+
+.ks-arch-card-lime {
+  background: linear-gradient(180deg, #e5f6bf 0%, #daf39f 55%, #edf8d0 100%);
+}
+
+.ks-arch-card-peach {
+  background: linear-gradient(180deg, #ffe7c7 0%, #ffdeb1 58%, #fff3e0 100%);
+}
+
+.ks-arch-card-cloud-tex {
+  position: absolute;
+  bottom: -24px;
+  right: -46px;
+  width: 280px;
+  height: auto;
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ks-arch-card-copy {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  padding: 0 6px;
+}
+
+.ks-arch-card-title {
+  margin: 0;
+  font-family: var(--font-serif, Georgia), serif;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--ks-primary-foreground);
+}
+
+.ks-arch-card-sub {
+  margin: 8px auto 0;
+  max-width: 220px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: rgba(23, 32, 25, 0.72);
+}
+
+.ks-arch-visual {
+  position: relative;
+  z-index: 2;
+  margin-top: 24px;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.ks-arch-mini-sheet {
+  background-color: #ffffff;
+  border-radius: 14px;
+  padding: 13px 14px;
+  border: 1px solid rgba(23, 32, 25, 0.08);
+  box-shadow: 0 12px 28px rgba(23, 32, 25, 0.1);
+  color: var(--ks-text);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Card 1: Overlapping Spaces-style sheets */
+.ks-arch-visual-spaces {
+  position: relative;
+  min-height: 196px;
+  width: 100%;
+}
+
+.ks-arch-sheet-back {
+  position: absolute;
+  left: 4px;
+  bottom: -10px;
+  width: 78%;
+  padding-bottom: 24px;
+  opacity: 0.94;
+}
+
+.ks-arch-sheet-front {
+  position: absolute;
+  right: 2px;
+  bottom: -12px;
+  width: 82%;
+  padding-bottom: 22px;
+  z-index: 3;
+}
+
+.ks-arch-card:hover .ks-arch-sheet-front {
+  transform: translateY(-6px);
+}
+
+.ks-arch-mini-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ks-primary-foreground);
+}
+
+.ks-arch-dot-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ks-primary-foreground);
+  flex-shrink: 0;
+}
+
+.ks-arch-mini-caption {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--ks-muted);
+}
+
+.ks-arch-mini-pill {
+  margin-top: 8px;
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background-color: var(--ks-primary-soft);
+  color: var(--ks-primary-strong);
+}
+
+.ks-arch-mini-line {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--ks-border);
+  font-size: 11px;
+  color: var(--ks-text-secondary);
+}
+
+/* Card 2: Tilted Folders & Tags cards */
+.ks-arch-visual-tilted {
+  position: relative;
+  min-height: 196px;
+  width: 100%;
+  align-items: center;
+  padding-bottom: 22px;
+}
+
+.ks-arch-tilt-left {
+  width: 58%;
+  transform: rotate(-6deg) translateX(10px);
+  z-index: 2;
+}
+
+.ks-arch-tilt-right {
+  width: 52%;
+  transform: rotate(6deg) translate(-12px, -8px);
+  z-index: 3;
+}
+
+.ks-arch-card:hover .ks-arch-tilt-left {
+  transform: rotate(-8deg) translate(6px, -4px);
+}
+
+.ks-arch-card:hover .ks-arch-tilt-right {
+  transform: rotate(8deg) translate(-8px, -12px);
+}
+
+.ks-arch-tilt-head {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ks-primary-foreground);
+  margin-bottom: 6px;
+}
+
+.ks-arch-mini-list,
+.ks-arch-mini-tags {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ks-text-secondary);
+}
+
+.ks-arch-mini-tags {
+  color: var(--ks-muted);
+  font-weight: 600;
+}
+
+/* Cards 3 & 4: Clipped Structured Mini Table */
+.ks-arch-visual-table {
+  width: 100%;
+}
+
+.ks-arch-mini-table {
+  width: 100%;
+  background-color: #ffffff;
+  border-radius: 14px 14px 0 0;
+  border: 1px solid rgba(23, 32, 25, 0.08);
+  border-bottom: none;
+  box-shadow: 0 10px 28px rgba(23, 32, 25, 0.09);
+  overflow: hidden;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ks-arch-card:hover .ks-arch-mini-table {
+  transform: translateY(-5px);
+}
+
+.ks-arch-mt-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 12px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ks-muted);
+  background-color: #fafafa;
+  border-bottom: 1px solid var(--ks-border);
+}
+
+.ks-arch-mt-group {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--ks-border);
+}
+
+.ks-arch-mt-pill {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background-color: var(--ks-tertiary-soft);
+  color: var(--ks-warning-text);
+}
+
+.ks-arch-mt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 12px;
+  font-size: 11px;
+  color: var(--ks-text-secondary);
+  border-bottom: 1px solid var(--ks-surface-secondary);
+}
+
+.ks-arch-mt-row:last-child {
+  border-bottom: none;
+  padding-bottom: 12px;
+}
+
+@media (max-width: 1120px) {
+  .ks-arch-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .ks-arch-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ks-arch-bg-cloud {
+    display: none;
+  }
 }
 
 .ks-lp-band {

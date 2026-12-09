@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Barlow_Condensed, Plus_Jakarta_Sans } from "next/font/google";
+import { Barlow_Condensed, Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
 
@@ -17,6 +17,13 @@ const barlowCondensed = Barlow_Condensed({
   display: "swap",
 });
 
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-serif",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "KalaStock — Smart Inventory & Recipe Costing",
   description:
@@ -25,7 +32,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="id" className={`${plusJakartaSans.variable} ${barlowCondensed.variable}`}>
+    <html lang="id" className={`${plusJakartaSans.variable} ${barlowCondensed.variable} ${newsreader.variable}`}>
       <body>{children}</body>
     </html>
   );

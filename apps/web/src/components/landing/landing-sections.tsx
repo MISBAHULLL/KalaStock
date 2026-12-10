@@ -6,47 +6,14 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { designTokens } from "@kalastock/ui";
+import { WorkflowShowcase } from "./workflow-showcase";
 
 gsap.registerPlugin(ScrollTrigger);
-
-const WORKFLOW_STEPS = [
-  {
-    step: "01",
-    title: "Setup Katalog & Resep",
-    desc: "Daftarkan bahan baku, konversi kemasan (karton/pack ke gram/ml), dan resep bertingkat hingga 5 level dengan batas item STOCKED.",
-    bg: designTokens.colors.primarySoft,
-    accent: designTokens.colors.primaryStrong,
-  },
-  {
-    step: "02",
-    title: "Pembelian & Produksi",
-    desc: "Penerimaan supplier memperbarui WMA otomatis; batch produksi dapur menghitung biaya per output aktual beserta residu nilai buku.",
-    bg: designTokens.colors.secondarySoft,
-    accent: designTokens.colors.secondaryForeground,
-  },
-  {
-    step: "03",
-    title: "POS CSV & Settlement",
-    desc: "Penjualan tidak pernah diblokir saat nota terlambat. Saat pembelian masuk, defisit tertua dilunasi otomatis dengan penyesuaian HPP terpisah.",
-    bg: designTokens.colors.tertiarySoft,
-    accent: designTokens.colors.tertiaryForeground,
-  },
-  {
-    step: "04",
-    title: "Opname, Simulator & Digest",
-    desc: "Stok opname dengan proteksi konflik versi, simulator HPP read-only, ekspor CSV aman formula, serta digest harian in-app & Telegram.",
-    bg: designTokens.colors.accentSoft,
-    accent: designTokens.colors.accentForeground,
-  },
-] as const;
 
 export function LandingBelowFold() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const marqueeTrackRef = useRef<HTMLDivElement | null>(null);
   const pillarsGridRef = useRef<HTMLDivElement | null>(null);
-  const workflowSectionRef = useRef<HTMLElement | null>(null);
-  const workflowLineRef = useRef<SVGPathElement | null>(null);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -89,44 +56,6 @@ export function LandingBelowFold() {
             scrollTrigger: {
               trigger: pillarsGridRef.current,
               start: "top 82%",
-              once: true,
-            },
-          },
-        );
-      }
-
-      // 3. Scroll-Scrubbed SVG Path Drawing + Card Tilt Settle on 4-Step Workflow
-      if (workflowSectionRef.current) {
-        const path = workflowLineRef.current;
-        if (path) {
-          const length = path.getTotalLength();
-          gsap.set(path, { strokeDasharray: length, strokeDashoffset: length });
-          gsap.to(path, {
-            strokeDashoffset: 0,
-            ease: "none",
-            scrollTrigger: {
-              trigger: workflowSectionRef.current,
-              start: "top 75%",
-              end: "bottom 65%",
-              scrub: 0.8,
-            },
-          });
-        }
-
-        const stepCards = workflowSectionRef.current.querySelectorAll(".ks-lp-workflow-card");
-        gsap.fromTo(
-          stepCards,
-          { opacity: 0, y: 36, rotation: (i) => (i % 2 === 0 ? -2.5 : 2.5) },
-          {
-            opacity: 1,
-            y: 0,
-            rotation: 0,
-            duration: 0.65,
-            stagger: 0.12,
-            ease: "back.out(1.4)",
-            scrollTrigger: {
-              trigger: workflowSectionRef.current,
-              start: "top 78%",
               once: true,
             },
           },
@@ -351,85 +280,8 @@ export function LandingBelowFold() {
           </div>
         </section>
 
-        {/* 2. Spacious 4-Step Workflow with Scroll-Scrubbed SVG Connector */}
-        <section
-          id="alur"
-          ref={workflowSectionRef}
-          className="ks-lp-band"
-          aria-label="Alur kerja KalaStock"
-        >
-          <div className="ks-lp-band-head">
-            <div>
-              <span
-                className="ks-badge"
-                style={{
-                  backgroundColor: "var(--ks-secondary-soft)",
-                  color: "var(--ks-secondary-foreground)",
-                  marginBottom: "10px",
-                }}
-              >
-                Alur Kerja Harian
-              </span>
-              <h2 className="ks-lp-band-title">Dari Bahan Baku Hingga Laporan Margin Harian</h2>
-            </div>
-          </div>
-
-          <div className="ks-workflow-wrap">
-            {/* Scroll-scrubbed SVG connecting line across all 4 steps on desktop */}
-            <svg
-              className="ks-workflow-svg-line"
-              viewBox="0 0 1100 32"
-              fill="none"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M 40 16 C 220 2, 340 30, 550 16 C 760 2, 880 30, 1060 16"
-                stroke="#E5E5E5"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-              <path
-                ref={workflowLineRef}
-                d="M 40 16 C 220 2, 340 30, 550 16 C 760 2, 880 30, 1060 16"
-                stroke="#3F6212"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-            </svg>
-
-            <div className="ks-lp-workflow-grid">
-              {WORKFLOW_STEPS.map((item) => (
-                <motion.article
-                  key={item.step}
-                  whileHover={{ y: -5, transition: { type: "spring", stiffness: 360, damping: 24 } }}
-                  className="ks-lp-workflow-card"
-                  style={{ backgroundColor: item.bg }}
-                >
-                  <span
-                    className="ks-tabular"
-                    style={{ fontSize: "12px", fontWeight: 800, color: item.accent }}
-                  >
-                    LANGKAH {item.step}
-                  </span>
-                  <h3 style={{ margin: 0, fontSize: "17px", color: designTokens.colors.text }}>
-                    {item.title}
-                  </h3>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: "13px",
-                      color: designTokens.colors.textSecondary,
-                      lineHeight: 1.55,
-                    }}
-                  >
-                    {item.desc}
-                  </p>
-                </motion.article>
-              ))}
-            </div>
-          </div>
-        </section>
+        {/* 2. Bonsai-Style Stacked 2-Column Workflow Showcase */}
+        <WorkflowShowcase />
 
         {/* 3. Closing Pastel CTA */}
         <motion.section

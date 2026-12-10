@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { InteractiveShowcase } from "../components/landing/interactive-showcase";
 import { LandingBelowFold } from "../components/landing/landing-sections";
+import { HeroFloatCards } from "../components/landing/mobile-side-reveal";
 
 export default function HomePage() {
   return (
@@ -117,7 +118,7 @@ export default function HomePage() {
               </div>
 
               {/* Left & Right Floating Dark-Ink Bento Cards */}
-              <div className="ks-lp-float-cards" aria-label="Pratinjau metrik operasional KalaStock">
+              <HeroFloatCards>
                 {/* Left Stack: Potong Stok Gramasi + Margin Bahan */}
                 <div className="ks-lp-card-left-stack">
                   <div className="ks-lp-dark-card">
@@ -313,7 +314,7 @@ export default function HomePage() {
                     </div>
                   </div>
                 </div>
-              </div>
+              </HeroFloatCards>
             </div>
 
             {/* Bottom Hero Statement */}

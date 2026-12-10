@@ -14,6 +14,7 @@ export function LandingBelowFold() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const marqueeTrackRef = useRef<HTMLDivElement | null>(null);
   const pillarsGridRef = useRef<HTMLDivElement | null>(null);
+  const ctaBannerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -21,8 +22,8 @@ export function LandingBelowFold() {
 
     const mm = gsap.matchMedia();
 
+    // Shared Marquee scroll velocity on all viewports (with motion enabled)
     mm.add("(prefers-reduced-motion: no-preference)", () => {
-      // 1. Scroll-Scrubbed Horizontal Velocity Marquee Band
       if (marqueeTrackRef.current) {
         gsap.fromTo(
           marqueeTrackRef.current,
@@ -39,8 +40,10 @@ export function LandingBelowFold() {
           },
         );
       }
+    });
 
-      // 2. GSAP ScrollTrigger Staggered 3D Perspective Reveal on 4 Editorial Pillar Cards
+    // Desktop (>=960px): Editorial pillar cards & CTA rise smoothly from the bottom
+    mm.add("(min-width: 960px) and (prefers-reduced-motion: no-preference)", () => {
       if (pillarsGridRef.current) {
         const cards = pillarsGridRef.current.querySelectorAll(".ks-arch-card");
         gsap.fromTo(
@@ -56,6 +59,72 @@ export function LandingBelowFold() {
             scrollTrigger: {
               trigger: pillarsGridRef.current,
               start: "top 82%",
+              once: true,
+            },
+          },
+        );
+      }
+
+      if (ctaBannerRef.current) {
+        gsap.fromTo(
+          ctaBannerRef.current,
+          { opacity: 0, y: 30 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.65,
+            ease: "power3.out",
+            scrollTrigger: {
+              trigger: ctaBannerRef.current,
+              start: "top 85%",
+              once: true,
+            },
+          },
+        );
+      }
+    });
+
+    // Mobile (<960px): Cards glide in alternating from left & right screen edges
+    mm.add("(max-width: 959px) and (prefers-reduced-motion: no-preference)", () => {
+      if (pillarsGridRef.current) {
+        const cards = pillarsGridRef.current.querySelectorAll<HTMLElement>(".ks-arch-card");
+        cards.forEach((card, idx) => {
+          const fromLeft = idx % 2 === 0;
+          gsap.fromTo(
+            card,
+            {
+              opacity: 0,
+              x: fromLeft ? -56 : 56,
+              rotation: fromLeft ? -1.4 : 1.4,
+            },
+            {
+              opacity: 1,
+              x: 0,
+              rotation: 0,
+              duration: 0.68,
+              ease: "power3.out",
+              scrollTrigger: {
+                trigger: card,
+                start: "top 88%",
+                once: true,
+              },
+            },
+          );
+        });
+      }
+
+      if (ctaBannerRef.current) {
+        gsap.fromTo(
+          ctaBannerRef.current,
+          { opacity: 0, x: -48 },
+          {
+            opacity: 1,
+            x: 0,
+            duration: 0.65,
+            ease: "power3.out",
+            scrollTrigger: {
+              trigger: ctaBannerRef.current,
+              start: "top 88%",
               once: true,
             },
           },
@@ -284,42 +353,28 @@ export function LandingBelowFold() {
         <WorkflowShowcase />
 
         {/* 3. Closing Pastel CTA */}
-        <motion.section
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.45 }}
-          className="ks-lp-cta-banner"
-        >
+        <section ref={ctaBannerRef} className="ks-lp-cta-banner">
           <div style={{ maxWidth: "600px" }}>
-            <h2
-              style={{
-                margin: 0,
-                fontSize: "26px",
-                color: "var(--ks-primary-foreground)",
-                letterSpacing: "-0.02em",
-              }}
-            >
+            <h2 className="ks-lp-cta-title">
               Siap rapikan stok dan margin kedai Anda hari ini?
             </h2>
-            <p style={{ margin: "8px 0 0", fontSize: "14px", color: "var(--ks-text-secondary)" }}>
+            <p className="ks-lp-cta-sub">
               Mulai dari akun demo lokal Kopi Kala Kemang atau buat organisasi &amp; outlet baru
               dalam hitungan menit.
             </p>
           </div>
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+          <div className="ks-lp-cta-actions">
             <Link
               href="/login"
-              className="ks-auth-submit"
-              style={{ width: "auto", backgroundColor: "#172019", color: "#FFFFFF" }}
+              className="ks-auth-submit ks-lp-cta-btn-primary"
             >
               Daftar &amp; Setup Outlet →
             </Link>
-            <Link href="/dashboard" className="ks-auth-secondary-btn" style={{ width: "auto" }}>
+            <Link href="/dashboard" className="ks-auth-secondary-btn ks-lp-cta-btn-secondary">
               Buka Workspace
             </Link>
           </div>
-        </motion.section>
+        </section>
 
         {/* 4. Clean Footer */}
         <footer className="ks-lp-footer">

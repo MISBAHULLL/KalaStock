@@ -16,11 +16,11 @@ export function WorkflowShowcase() {
 
     const mm = gsap.matchMedia();
 
-    mm.add("(prefers-reduced-motion: no-preference)", () => {
+    // Desktop (>=960px): Cards enter smoothly from bottom + vertical inner mockup parallax
+    mm.add("(min-width: 960px) and (prefers-reduced-motion: no-preference)", () => {
       const cards = root.querySelectorAll<HTMLElement>(".ks-wf-card");
 
       cards.forEach((card) => {
-        // Card entrance reveal
         gsap.fromTo(
           card,
           { opacity: 0, y: 42, scale: 0.985 },
@@ -38,7 +38,6 @@ export function WorkflowShowcase() {
           },
         );
 
-        // Gentle scroll-scrubbed parallax glide on inner UI mockup
         const mockup = card.querySelector<HTMLElement>(".ks-wf-mockup");
         if (mockup) {
           gsap.fromTo(
@@ -52,6 +51,55 @@ export function WorkflowShowcase() {
                 start: "top bottom",
                 end: "bottom top",
                 scrub: 0.85,
+              },
+            },
+          );
+        }
+      });
+    });
+
+    // Mobile (<960px): Cards glide in alternating from left & right screen edges
+    mm.add("(max-width: 959px) and (prefers-reduced-motion: no-preference)", () => {
+      const cards = root.querySelectorAll<HTMLElement>(".ks-wf-card");
+
+      cards.forEach((card, idx) => {
+        const fromLeft = idx % 2 === 0;
+        gsap.fromTo(
+          card,
+          {
+            opacity: 0,
+            x: fromLeft ? -56 : 56,
+            rotation: fromLeft ? -1.2 : 1.2,
+          },
+          {
+            opacity: 1,
+            x: 0,
+            rotation: 0,
+            duration: 0.68,
+            ease: "power3.out",
+            scrollTrigger: {
+              trigger: card,
+              start: "top 88%",
+              once: true,
+            },
+          },
+        );
+
+        const mockup = card.querySelector<HTMLElement>(".ks-wf-mockup");
+        if (mockup) {
+          gsap.fromTo(
+            mockup,
+            { opacity: 0, x: fromLeft ? 28 : -28 },
+            {
+              opacity: 1,
+              x: 0,
+              duration: 0.6,
+              delay: 0.12,
+              ease: "power2.out",
+              scrollTrigger: {
+                trigger: card,
+                start: "top 86%",
+                once: true,
               },
             },
           );

@@ -44,7 +44,6 @@ export function InteractiveShowcase() {
     useState<ShowcaseMenuPreset["id"]>("matcha-latte");
   const [deltaPercent, setDeltaPercent] = useState<number>(10);
   const [scrollPhase, setScrollPhase] = useState<0 | 1 | 2>(0);
-  const [mobileRevealed, setMobileRevealed] = useState<boolean>(false);
 
   const activePreset =
     SHOWCASE_MENU_PRESETS.find((m) => m.id === selectedMenuId) ?? SHOWCASE_MENU_PRESETS[0]!;
@@ -192,6 +191,42 @@ export function InteractiveShowcase() {
       };
     });
 
+    // Mobile (<960px): smooth horizontal side-slide reveal on scroll (no pinned lock)
+    mm.add("(max-width: 959px) and (prefers-reduced-motion: no-preference)", () => {
+      gsap.fromTo(
+        intro,
+        { opacity: 0, x: -36 },
+        {
+          opacity: 1,
+          x: 0,
+          duration: 0.65,
+          ease: "power3.out",
+          scrollTrigger: {
+            trigger: intro,
+            start: "top 88%",
+            once: true,
+          },
+        },
+      );
+
+      gsap.fromTo(
+        appWindow,
+        { opacity: 0, x: 52, rotation: 1 },
+        {
+          opacity: 1,
+          x: 0,
+          rotation: 0,
+          duration: 0.72,
+          ease: "power3.out",
+          scrollTrigger: {
+            trigger: appWindow,
+            start: "top 88%",
+            once: true,
+          },
+        },
+      );
+    });
+
     return () => {
       mm.revert();
     };
@@ -210,8 +245,8 @@ export function InteractiveShowcase() {
         top: window.scrollY + rect.top + window.innerHeight * targetProgress * 1.4,
         behavior: "smooth",
       });
-    } else {
-      setMobileRevealed(targetProgress > 0.2);
+    } else if (windowRef.current) {
+      windowRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }
 
@@ -326,10 +361,7 @@ export function InteractiveShowcase() {
         {/* =================================================================
             PHASE 1: Center Editorial Intro (Parting Headline + Trigger CTA)
            ================================================================= */}
-        <div
-          ref={introRef}
-          className={`ks-story-intro ${mobileRevealed ? "ks-story-intro-mobile-hidden" : ""}`}
-        >
+        <div ref={introRef} className="ks-story-intro">
           <span className="ks-story-eyebrow">
             Interactive Sandbox · Read-Only Ledger
           </span>
@@ -366,11 +398,7 @@ export function InteractiveShowcase() {
         {/* =================================================================
             PHASE 2: Jembatan Visual — Interactive App Showcase Window
            ================================================================= */}
-        <div
-          ref={windowRef}
-          id="app-showcase"
-          className={`ks-showcase-wrap ${mobileRevealed ? "ks-showcase-mobile-open" : ""}`}
-        >
+        <div ref={windowRef} id="app-showcase" className="ks-showcase-wrap">
           <div className="ks-showcase-window">
             {/* Top Window Bar & Framer Motion Tab Switcher */}
             <div className="ks-showcase-topbar">

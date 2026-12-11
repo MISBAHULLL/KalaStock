@@ -116,6 +116,14 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
       window.location.replace(`/login?${params.toString()}`);
     }
 
+    if (!errBody && response.status >= 500) {
+      throw new ApiClientError(
+        response.status,
+        "SERVICE_UNAVAILABLE",
+        "Layanan sedang mengalami kendala koneksi. Silakan coba lagi beberapa saat.",
+      );
+    }
+
     throw new ApiClientError(
       response.status,
       errBody?.code ?? "INTERNAL_ERROR",

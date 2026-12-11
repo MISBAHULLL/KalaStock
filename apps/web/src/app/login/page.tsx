@@ -3,7 +3,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AuthShowcase } from "../../components/auth-showcase";
-import { AlertBanner } from "../../components/ui-primitives";
 import { ApiClientError, apiFetch, saveTenantSelector } from "../../lib/api-client";
 
 interface OnboardingResponse {
@@ -12,8 +11,18 @@ interface OnboardingResponse {
   readonly role: string;
 }
 
+type AuthFieldKey = "organizationName" | "outletName" | "email" | "password";
+type AuthFieldErrors = Partial<Record<AuthFieldKey, string>>;
+
+interface FeedbackBannerState {
+  readonly tone: "danger" | "success";
+  readonly title: string;
+  readonly message: string;
+}
+
 const DEMO_OWNER_EMAIL = "owner@kopikala.demo";
 const DEMO_OWNER_PASSWORD = "DemoPassword123!";
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function resolveSafeNextPath(rawNext: string | null): string {
   if (!rawNext) return "/dashboard";
@@ -33,8 +42,8 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
+  const [feedback, setFeedback] = useState<FeedbackBannerState | null>(null);
   const [nextPath, setNextPath] = useState<string>("/dashboard");
 
   useEffect(() => {
@@ -42,31 +51,102 @@ export default function LoginPage() {
     setNextPath(resolveSafeNextPath(params.get("next")));
     const reason = params.get("reason");
     if (reason === "auth_required") {
-      setNotice("Silakan masuk terlebih dahulu untuk mengakses halaman workspace KalaStock.");
+      setFeedback({
+        tone: "success",
+        title: "Autentikasi Diperlukan",
+        message: "Silakan masuk terlebih dahulu untuk mengakses halaman workspace KalaStock.",
+      });
     } else if (reason === "session_expired") {
-      setNotice("Sesi Anda telah berakhir. Silakan masuk kembali untuk melanjutkan.");
+      setFeedback({
+        tone: "danger",
+        title: "Sesi Berakhir",
+        message: "Sesi Anda telah berakhir. Silakan masuk kembali untuk melanjutkan.",
+      });
     }
   }, []);
 
+  function clearFieldError(field: AuthFieldKey) {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  }
+
   function switchMode(nextMode: "login" | "register") {
     setMode(nextMode);
-    setError(null);
-    setNotice(null);
+    setFieldErrors({});
+    setFeedback(null);
   }
 
   function handleFillDemoCredentials() {
     setMode("login");
     setEmail(DEMO_OWNER_EMAIL);
     setPassword(DEMO_OWNER_PASSWORD);
-    setError(null);
-    setNotice("Kredensial demo lokal (Kopi Kala Kemang) siap. Klik Masuk ke Dashboard untuk melanjutkan.");
+    setFieldErrors({});
+    setFeedback({
+      tone: "success",
+      title: "Kredensial Demo Siap",
+      message: "Akun demo lokal (Kopi Kala Kemang) sudah terisi. Klik Masuk ke Dashboard untuk melanjutkan.",
+    });
+  }
+
+  function validateForm(): boolean {
+    const errors: AuthFieldErrors = {};
+
+    if (mode === "register") {
+      if (!organizationName.trim()) {
+        errors.organizationName = "Nama bisnis atau organisasi wajib diisi.";
+      }
+      if (!outletName.trim()) {
+        errors.outletName = "Nama outlet utama wajib diisi.";
+      }
+    }
+
+    const emailTrimmed = email.trim();
+    if (!emailTrimmed) {
+      errors.email = "Email bisnis wajib diisi.";
+    } else if (!EMAIL_PATTERN.test(emailTrimmed)) {
+      errors.email = "Format email belum valid (contoh: nama@kedaianda.id).";
+    }
+
+    if (!password) {
+      errors.password = "Kata sandi wajib diisi.";
+    } else if (password.length < 10) {
+      errors.password = "Kata sandi minimal 10 karakter untuk keamanan akun bisnis.";
+    }
+
+    setFieldErrors(errors);
+
+    const firstKey = (["organizationName", "outletName", "email", "password"] as const).find(
+      (k) => Boolean(errors[k]),
+    );
+    if (firstKey) {
+      const idMap: Record<AuthFieldKey, string> = {
+        organizationName: "org-name",
+        outletName: "outlet-name",
+        email: "email",
+        password: "password",
+      };
+      document.getElementById(idMap[firstKey])?.focus();
+      return false;
+    }
+
+    return true;
   }
 
   async function handleForgotPassword() {
-    setError(null);
-    setNotice(null);
-    if (!email.trim()) {
-      setError("Masukkan alamat email bisnis terlebih dahulu untuk meminta tautan pemulihan kata sandi.");
+    setFeedback(null);
+    const emailTrimmed = email.trim();
+    if (!emailTrimmed || !EMAIL_PATTERN.test(emailTrimmed)) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        email: !emailTrimmed
+          ? "Masukkan email bisnis terlebih dahulu untuk reset kata sandi."
+          : "Format email belum valid (contoh: nama@kedaianda.id).",
+      }));
+      document.getElementById("email")?.focus();
       return;
     }
 
@@ -75,18 +155,24 @@ export default function LoginPage() {
       const res = await apiFetch<{ message?: string }>("/auth/recovery/request", {
         method: "POST",
         tenant: null,
-        body: { email: email.trim() },
+        body: { email: emailTrimmed },
       });
-      setNotice(
-        res.message ??
+      setFeedback({
+        tone: "success",
+        title: "Permintaan Reset Diproses",
+        message:
+          res.message ??
           "Jika email terdaftar, tautan pemulihan kata sandi telah diproses oleh sistem.",
-      );
+      });
     } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? `${err.message} (${err.code})`
-          : "Gagal memproses permintaan pemulihan kata sandi.",
-      );
+      setFeedback({
+        tone: "danger",
+        title: "Gagal Memproses Reset",
+        message:
+          err instanceof ApiClientError
+            ? err.message
+            : "Tidak dapat terhubung ke server KalaStock. Coba lagi beberapa saat.",
+      });
     } finally {
       setRecoveryBusy(false);
     }
@@ -94,10 +180,13 @@ export default function LoginPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    setNotice(null);
-    setBusy(true);
+    setFeedback(null);
 
+    if (!validateForm()) {
+      return;
+    }
+
+    setBusy(true);
     try {
       if (mode === "register") {
         await apiFetch("/auth/register", {
@@ -128,10 +217,18 @@ export default function LoginPage() {
             organizationId: created.organizationId,
             outletId: created.outletId,
           });
-          setNotice(`Outlet "${outletTrimmed}" berhasil dibuat. Membuka Dashboard...`);
+          setFeedback({
+            tone: "success",
+            title: "Workspace Siap Digunakan",
+            message: `Outlet "${outletTrimmed}" berhasil dibuat. Membuka Dashboard...`,
+          });
           router.push("/dashboard");
         } else {
-          setNotice("Akun berhasil dibuat. Mengarahkan ke langkah setup outlet...");
+          setFeedback({
+            tone: "success",
+            title: "Akun Berhasil Dibuat",
+            message: "Mengarahkan ke langkah setup outlet...",
+          });
           router.push("/onboarding");
         }
       } else {
@@ -144,9 +241,22 @@ export default function LoginPage() {
       }
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setError(`${err.message} (${err.code})`);
+        setFeedback({
+          tone: "danger",
+          title:
+            err.code === "SERVICE_UNAVAILABLE"
+              ? "Layanan Sedang Tidak Tersedia"
+              : mode === "login"
+                ? "Gagal Masuk ke Workspace"
+                : "Pendaftaran Belum Berhasil",
+          message: err.message,
+        });
       } else {
-        setError("Terjadi gangguan jaringan saat menghubungi server KalaStock.");
+        setFeedback({
+          tone: "danger",
+          title: "Gangguan Jaringan",
+          message: "Terjadi gangguan jaringan saat menghubungi server KalaStock.",
+        });
       }
     } finally {
       setBusy(false);
@@ -205,19 +315,35 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {error ? (
-            <div style={{ marginBottom: "14px" }}>
-              <AlertBanner tone="danger">{error}</AlertBanner>
+          {feedback ? (
+            <div
+              role={feedback.tone === "danger" ? "alert" : "status"}
+              className="ks-auth-feedback"
+              data-tone={feedback.tone}
+            >
+              <span className="ks-auth-feedback-icon" aria-hidden="true">
+                {feedback.tone === "danger" ? "!" : "✓"}
+              </span>
+              <div className="ks-auth-feedback-body">
+                <strong>{feedback.title}</strong>
+                <p>{feedback.message}</p>
+              </div>
+              <button
+                type="button"
+                className="ks-auth-feedback-close"
+                onClick={() => setFeedback(null)}
+                aria-label="Tutup pemberitahuan"
+              >
+                ✕
+              </button>
             </div>
           ) : null}
 
-          {notice ? (
-            <div style={{ marginBottom: "14px" }}>
-              <AlertBanner tone="success">{notice}</AlertBanner>
-            </div>
-          ) : null}
-
-          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            style={{ display: "flex", flexDirection: "column", gap: "14px" }}
+          >
             {mode === "register" ? (
               <div className="ks-auth-grid-2">
                 <div className="ks-field">
@@ -227,12 +353,22 @@ export default function LoginPage() {
                   <input
                     id="org-name"
                     type="text"
-                    required
                     className="ks-auth-input"
-                    placeholder="Kopi Kala Kemang"
+                    placeholder="Kopi Kala Senja"
+                    aria-invalid={Boolean(fieldErrors.organizationName)}
+                    aria-describedby={fieldErrors.organizationName ? "org-name-error" : undefined}
                     value={organizationName}
-                    onChange={(e) => setOrganizationName(e.target.value)}
+                    onChange={(e) => {
+                      setOrganizationName(e.target.value);
+                      clearFieldError("organizationName");
+                    }}
                   />
+                  {fieldErrors.organizationName ? (
+                    <span id="org-name-error" role="alert" className="ks-auth-field-error">
+                      <span className="ks-auth-field-error-dot" aria-hidden="true">!</span>
+                      <span>{fieldErrors.organizationName}</span>
+                    </span>
+                  ) : null}
                 </div>
                 <div className="ks-field">
                   <label htmlFor="outlet-name" className="ks-label" style={{ fontSize: "12px" }}>
@@ -241,12 +377,22 @@ export default function LoginPage() {
                   <input
                     id="outlet-name"
                     type="text"
-                    required
                     className="ks-auth-input"
                     placeholder="Outlet Flagship"
+                    aria-invalid={Boolean(fieldErrors.outletName)}
+                    aria-describedby={fieldErrors.outletName ? "outlet-name-error" : undefined}
                     value={outletName}
-                    onChange={(e) => setOutletName(e.target.value)}
+                    onChange={(e) => {
+                      setOutletName(e.target.value);
+                      clearFieldError("outletName");
+                    }}
                   />
+                  {fieldErrors.outletName ? (
+                    <span id="outlet-name-error" role="alert" className="ks-auth-field-error">
+                      <span className="ks-auth-field-error-dot" aria-hidden="true">!</span>
+                      <span>{fieldErrors.outletName}</span>
+                    </span>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -258,13 +404,23 @@ export default function LoginPage() {
               <input
                 id="email"
                 type="email"
-                required
                 autoComplete="email"
                 className="ks-auth-input"
                 placeholder="nama@kedaianda.id"
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? "email-error" : undefined}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  clearFieldError("email");
+                }}
               />
+              {fieldErrors.email ? (
+                <span id="email-error" role="alert" className="ks-auth-field-error">
+                  <span className="ks-auth-field-error-dot" aria-hidden="true">!</span>
+                  <span>{fieldErrors.email}</span>
+                </span>
+              ) : null}
             </div>
 
             <div className="ks-field">
@@ -275,14 +431,17 @@ export default function LoginPage() {
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
-                  required
-                  minLength={10}
                   autoComplete={mode === "login" ? "current-password" : "new-password"}
                   className="ks-auth-input"
                   style={{ paddingRight: "42px" }}
                   placeholder="Minimal 10 karakter"
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? "password-error" : "password-helper"}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    clearFieldError("password");
+                  }}
                 />
                 <button
                   type="button"
@@ -304,7 +463,16 @@ export default function LoginPage() {
                   )}
                 </button>
               </div>
-              <span className="ks-helper">Minimal 10 karakter untuk keamanan akun bisnis.</span>
+              {fieldErrors.password ? (
+                <span id="password-error" role="alert" className="ks-auth-field-error">
+                  <span className="ks-auth-field-error-dot" aria-hidden="true">!</span>
+                  <span>{fieldErrors.password}</span>
+                </span>
+              ) : (
+                <span id="password-helper" className="ks-helper">
+                  Minimal 10 karakter untuk keamanan akun bisnis.
+                </span>
+              )}
             </div>
 
             {mode === "login" ? (

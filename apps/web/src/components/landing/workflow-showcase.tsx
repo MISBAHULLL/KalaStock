@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
@@ -158,11 +157,6 @@ export function WorkflowShowcase() {
                 </li>
               </ul>
             </div>
-            <div className="ks-wf-actions">
-              <Link href="/recipes" className="ks-wf-cta">
-                Lihat Resep
-              </Link>
-            </div>
           </div>
 
           <div className="ks-wf-right ks-wf-bg-lime" aria-hidden="true">
@@ -239,11 +233,6 @@ export function WorkflowShowcase() {
                   </span>
                 </li>
               </ul>
-            </div>
-            <div className="ks-wf-actions">
-              <Link href="/purchasing" className="ks-wf-cta">
-                Lihat Pembelian
-              </Link>
             </div>
           </div>
 
@@ -327,11 +316,6 @@ export function WorkflowShowcase() {
                 </li>
               </ul>
             </div>
-            <div className="ks-wf-actions">
-              <Link href="/sales" className="ks-wf-cta">
-                Lihat Penjualan
-              </Link>
-            </div>
           </div>
 
           <div className="ks-wf-right ks-wf-bg-peach" aria-hidden="true">
@@ -406,11 +390,6 @@ export function WorkflowShowcase() {
                   </span>
                 </li>
               </ul>
-            </div>
-            <div className="ks-wf-actions">
-              <Link href="/reports" className="ks-wf-cta">
-                Lihat Laporan
-              </Link>
             </div>
           </div>
 

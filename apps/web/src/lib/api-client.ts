@@ -101,6 +101,21 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
       errBody = null;
     }
 
+    if (
+      response.status === 401 &&
+      !path.startsWith("/auth/") &&
+      typeof window !== "undefined" &&
+      !window.location.pathname.startsWith("/login")
+    ) {
+      clearTenantSelector();
+      const currentPath = `${window.location.pathname}${window.location.search}`;
+      const params = new URLSearchParams({
+        next: currentPath,
+        reason: "session_expired",
+      });
+      window.location.replace(`/login?${params.toString()}`);
+    }
+
     throw new ApiClientError(
       response.status,
       errBody?.code ?? "INTERNAL_ERROR",

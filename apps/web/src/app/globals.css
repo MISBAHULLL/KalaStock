@@ -3325,8 +3325,8 @@ a {
   padding: 36px 40px 34px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 28px;
+  justify-content: center;
+  gap: 20px;
   background-color: var(--ks-card);
 }
 

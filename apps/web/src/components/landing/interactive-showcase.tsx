@@ -617,8 +617,8 @@ export function InteractiveShowcase() {
                         </div>
                       </div>
 
-                      <Link href="/reports" className="ks-showcase-dark-cta">
-                        Buka Cost Simulator Lengkap →
+                      <Link href="/login?next=/reports" className="ks-showcase-dark-cta">
+                        Masuk untuk Cost Simulator Lengkap →
                       </Link>
                     </div>
                   </motion.div>

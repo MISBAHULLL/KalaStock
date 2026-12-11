@@ -110,7 +110,7 @@ export default function HomePage() {
                 />
 
                 <div className="ks-lp-center-cta">
-                  <Link href="/dashboard" className="ks-lp-pill-cta ks-lp-pill-cta-lg">
+                  <Link href="/login" className="ks-lp-pill-cta ks-lp-pill-cta-lg">
                     <span>Mulai Sekarang</span>
                     <span aria-hidden="true">→</span>
                   </Link>

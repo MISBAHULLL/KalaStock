@@ -341,7 +341,7 @@ function MarginAlertIllustration() {
   );
 }
 
-export function AuthShowcase({ onPreviewOutlet }: { readonly onPreviewOutlet: () => void }) {
+export function AuthShowcase() {
   const [activeSlide, setActiveSlide] = useState(0);
 
   useEffect(() => {
@@ -363,10 +363,10 @@ export function AuthShowcase({ onPreviewOutlet }: { readonly onPreviewOutlet: ()
           <span>kalastock</span>
         </Link>
 
-        <button type="button" className="ks-auth-demo-pill" onClick={onPreviewOutlet}>
-          <span>Demo Outlet</span>
-          <span aria-hidden="true">→</span>
-        </button>
+        <Link href="/" className="ks-auth-demo-pill">
+          <span aria-hidden="true">←</span>
+          <span>Beranda</span>
+        </Link>
       </header>
 
       <div className="ks-auth-carousel">

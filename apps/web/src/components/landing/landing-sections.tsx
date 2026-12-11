@@ -370,8 +370,8 @@ export function LandingBelowFold() {
             >
               Daftar &amp; Setup Outlet →
             </Link>
-            <Link href="/dashboard" className="ks-auth-secondary-btn ks-lp-cta-btn-secondary">
-              Buka Workspace
+            <Link href="/login" className="ks-auth-secondary-btn ks-lp-cta-btn-secondary">
+              Masuk ke Workspace
             </Link>
           </div>
         </section>

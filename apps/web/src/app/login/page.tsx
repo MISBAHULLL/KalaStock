@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AuthShowcase } from "../../components/auth-showcase";
 import { AlertBanner } from "../../components/ui-primitives";
@@ -16,6 +15,14 @@ interface OnboardingResponse {
 const DEMO_OWNER_EMAIL = "owner@kopikala.demo";
 const DEMO_OWNER_PASSWORD = "DemoPassword123!";
 
+function resolveSafeNextPath(rawNext: string | null): string {
+  if (!rawNext) return "/dashboard";
+  if (!rawNext.startsWith("/") || rawNext.startsWith("//") || rawNext.startsWith("/login")) {
+    return "/dashboard";
+  }
+  return rawNext;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -28,6 +35,18 @@ export default function LoginPage() {
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [nextPath, setNextPath] = useState<string>("/dashboard");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setNextPath(resolveSafeNextPath(params.get("next")));
+    const reason = params.get("reason");
+    if (reason === "auth_required") {
+      setNotice("Silakan masuk terlebih dahulu untuk mengakses halaman workspace KalaStock.");
+    } else if (reason === "session_expired") {
+      setNotice("Sesi Anda telah berakhir. Silakan masuk kembali untuk melanjutkan.");
+    }
+  }, []);
 
   function switchMode(nextMode: "login" | "register") {
     setMode(nextMode);
@@ -121,7 +140,7 @@ export default function LoginPage() {
           tenant: null,
           body: { email: email.trim(), password },
         });
-        router.push("/dashboard");
+        router.push(nextPath);
       }
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -149,7 +168,7 @@ export default function LoginPage() {
 
       <main className="ks-auth-card">
         {/* Left Showcase Panel */}
-        <AuthShowcase onPreviewOutlet={() => router.push("/dashboard")} />
+        <AuthShowcase />
 
         {/* Right Form Panel */}
         <section id="auth-form-main" className="ks-auth-right" tabIndex={-1} aria-label="Formulir masuk dan daftar">
@@ -181,7 +200,7 @@ export default function LoginPage() {
             </h1>
             <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--ks-muted)" }}>
               {mode === "login"
-                ? "Pantau stok harian, mutasi gudang, dan margin kedai Anda. Sesi aman berbasis cookie HttpOnly."
+                ? "Pantau stok harian, mutasi gudang, dan margin kedai Anda."
                 : "Mulai gratis untuk 1 outlet aktif—atur bahan baku, resep bertingkat, dan HPP dalam hitungan menit."}
             </p>
           </div>
@@ -242,7 +261,7 @@ export default function LoginPage() {
                 required
                 autoComplete="email"
                 className="ks-auth-input"
-                placeholder="owner@kopikala.demo"
+                placeholder="nama@kedaianda.id"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -289,10 +308,7 @@ export default function LoginPage() {
             </div>
 
             {mode === "login" ? (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
-                <span className="ks-helper" style={{ margin: 0 }}>
-                  Cookie sesi HttpOnly · SameSite=Lax
-                </span>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <button
                   type="button"
                   disabled={recoveryBusy}
@@ -342,28 +358,6 @@ export default function LoginPage() {
             />
             <span>Isi Kredensial Demo (Kopi Kala Kemang)</span>
           </button>
-
-          <div className="ks-auth-preview-banner">
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "var(--ks-warning-text)" }}>
-              <span
-                aria-hidden="true"
-                style={{ width: 8, height: 8, borderRadius: 9999, backgroundColor: "var(--ks-warning-text)", flexShrink: 0 }}
-              />
-              <span>Ingin lihat workspace tanpa masuk dulu?</span>
-            </div>
-            <Link
-              href="/dashboard"
-              style={{
-                fontSize: "12px",
-                fontWeight: 800,
-                color: "var(--ks-primary-foreground)",
-                textDecoration: "underline",
-                textUnderlineOffset: "3px",
-              }}
-            >
-              Buka Mode Pratinjau Outlet →
-            </Link>
-          </div>
         </section>
       </main>
     </div>

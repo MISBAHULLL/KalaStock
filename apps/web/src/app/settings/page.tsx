@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { AlertBanner, EmptyState, StatusBadge } from "../../components/ui-primitives";
+import {
+  AlertBanner,
+  ConfirmDialog,
+  EmptyState,
+  FieldError,
+  StatusBadge,
+} from "../../components/ui-primitives";
 import { WorkspaceShell } from "../../components/workspace-shell";
 import { ApiClientError, apiFetch } from "../../lib/api-client";
 
@@ -42,6 +48,9 @@ export default function SettingsPage() {
   const [inApp, setInApp] = useState(true);
   const [telegramEnabled, setTelegramEnabled] = useState(false);
   const [telegramChatId, setTelegramChatId] = useState("");
+  const [chatIdError, setChatIdError] = useState<string | undefined>(undefined);
+  const [confirmDigestOpen, setConfirmDigestOpen] = useState(false);
+  const [busyAction, setBusyAction] = useState(false);
   const [history, setHistory] = useState<readonly NotificationRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -80,10 +89,17 @@ export default function SettingsPage() {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    if (telegramEnabled && !telegramChatId.trim()) {
+      setChatIdError("Telegram Chat ID wajib diisi saat kanal Telegram diaktifkan.");
+      document.getElementById("tg-chat-id")?.focus();
+      return;
+    }
+    setChatIdError(undefined);
+    setBusyAction(true);
     try {
       await apiFetch("/settings/notifications", {
         method: "PATCH",
-        body: JSON.stringify({
+        body: {
           enabled,
           digestTime,
           channels: {
@@ -93,24 +109,27 @@ export default function SettingsPage() {
               chatId: telegramChatId.trim() || null,
             },
           },
-        }),
+        },
       });
       setNotice("Preferensi Daily Digest & kanal notifikasi berhasil disimpan.");
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiClientError ? `${err.message} (${err.code})` : "Gagal menyimpan preferensi.");
+    } finally {
+      setBusyAction(false);
     }
   }
 
   async function handleTriggerDigest() {
     setError(null);
     setNotice(null);
+    setBusyAction(true);
     try {
       const res = await apiFetch<{ created: boolean; businessDate: string }>(
         "/notifications/digest/run",
         {
           method: "POST",
-          body: JSON.stringify({}),
+          body: {},
         },
       );
       setNotice(
@@ -118,9 +137,13 @@ export default function SettingsPage() {
           ? `Digest harian (${res.businessDate}) berhasil dibuat!`
           : `Digest untuk tanggal bisnis ${res.businessDate} sudah ada (idempoten T30).`,
       );
+      setConfirmDigestOpen(false);
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiClientError ? `${err.message} (${err.code})` : "Gagal menjalankan digest.");
+      setConfirmDigestOpen(false);
+    } finally {
+      setBusyAction(false);
     }
   }
 
@@ -129,7 +152,12 @@ export default function SettingsPage() {
       pageTitle="Settings & Daily Digest"
       subtitle="Jadwal ringkasan harian (1x/hari sesuai timezone outlet) dan integrasi Telegram opt-in"
       headerAction={
-        <button type="button" className="ks-btn ks-btn-primary" onClick={() => void handleTriggerDigest()}>
+        <button
+          type="button"
+          className="ks-btn ks-btn-primary"
+          disabled={busyAction}
+          onClick={() => setConfirmDigestOpen(true)}
+        >
           Jalankan Digest Sekarang
         </button>
       }
@@ -151,7 +179,7 @@ export default function SettingsPage() {
         {loading ? (
           <p className="ks-helper">Memuat preferensi...</p>
         ) : (
-          <form onSubmit={handleSave} style={{ display: "grid", gap: "14px", maxWidth: "520px" }}>
+          <form onSubmit={handleSave} noValidate style={{ display: "grid", gap: "14px", maxWidth: "520px" }}>
             <label style={{ display: "inline-flex", alignItems: "center", gap: "10px", fontSize: "14px" }}>
               <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
               <span>Aktifkan Daily Digest Harian</span>
@@ -188,10 +216,16 @@ export default function SettingsPage() {
                 <input
                   id="tg-chat-id"
                   className="ks-input"
+                  aria-invalid={Boolean(chatIdError)}
+                  aria-describedby={chatIdError ? "tg-chat-id-error" : undefined}
                   placeholder="Contoh: 987654321"
                   value={telegramChatId}
-                  onChange={(e) => setTelegramChatId(e.target.value)}
+                  onChange={(e) => {
+                    setTelegramChatId(e.target.value);
+                    if (chatIdError) setChatIdError(undefined);
+                  }}
                 />
+                <FieldError id="tg-chat-id-error" message={chatIdError} />
               </div>
             ) : null}
 
@@ -245,6 +279,16 @@ export default function SettingsPage() {
           </div>
         )}
       </section>
+      <ConfirmDialog
+        open={confirmDigestOpen}
+        tone="primary"
+        title="Jalankan daily digest sekarang?"
+        description="Ringkasan stok dan anomali hari ini akan dikirim ke kanal aktif."
+        confirmLabel="Jalankan"
+        busy={busyAction}
+        onCancel={() => setConfirmDigestOpen(false)}
+        onConfirm={handleTriggerDigest}
+      />
     </WorkspaceShell>
   );
 }

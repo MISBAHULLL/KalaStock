@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { AlertBanner } from "../../components/ui-primitives";
+import { AlertBanner, FieldError } from "../../components/ui-primitives";
 import { ApiClientError, apiFetch, saveTenantSelector } from "../../lib/api-client";
 
 interface OnboardingResponse {
@@ -16,18 +16,25 @@ export default function OnboardingPage() {
   const [name, setName] = useState("");
   const [outletName, setOutletName] = useState("");
   const [timezone, setTimezone] = useState("Asia/Jakarta");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<"name" | "outletName", string | undefined>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const errors: Partial<Record<"name" | "outletName", string | undefined>> = {};
+    if (name.trim().length < 2) errors.name = "Nama bisnis minimal 2 karakter.";
+    if (outletName.trim().length < 2) errors.outletName = "Nama outlet utama minimal 2 karakter.";
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
     setBusy(true);
     try {
       const res = await apiFetch<OnboardingResponse>("/organizations", {
         method: "POST",
         tenant: null,
-        body: { name, outletName, timezone, currency: "IDR" },
+        body: { name: name.trim(), outletName: outletName.trim(), timezone, currency: "IDR" },
       });
       saveTenantSelector({ organizationId: res.organizationId, outletId: res.outletId });
       router.push("/dashboard");
@@ -64,31 +71,37 @@ export default function OnboardingPage() {
 
         {error ? <AlertBanner tone="danger">{error}</AlertBanner> : null}
 
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+        <form onSubmit={handleSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
           <div className="ks-field">
             <label htmlFor="org-name" className="ks-label">Nama Bisnis / Brand</label>
             <input
               id="org-name"
-              required
-              minLength={2}
               className="ks-input"
+              aria-invalid={Boolean(fieldErrors.name)}
               placeholder="Contoh: Kopi Senja Roastery"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+              }}
             />
+            <FieldError message={fieldErrors.name} />
           </div>
 
           <div className="ks-field">
             <label htmlFor="outlet-name" className="ks-label">Nama Outlet Utama</label>
             <input
               id="outlet-name"
-              required
-              minLength={2}
               className="ks-input"
+              aria-invalid={Boolean(fieldErrors.outletName)}
               placeholder="Contoh: Outlet Kemang"
               value={outletName}
-              onChange={(e) => setOutletName(e.target.value)}
+              onChange={(e) => {
+                setOutletName(e.target.value);
+                if (fieldErrors.outletName) setFieldErrors((p) => ({ ...p, outletName: undefined }));
+              }}
             />
+            <FieldError message={fieldErrors.outletName} />
           </div>
 
           <div className="ks-field">

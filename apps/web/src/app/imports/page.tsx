@@ -1,7 +1,13 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { AlertBanner, SectionCard, StatusBadge } from "../../components/ui-primitives";
+import {
+  AlertBanner,
+  ConfirmDialog,
+  FieldError,
+  SectionCard,
+  StatusBadge,
+} from "../../components/ui-primitives";
 import { WorkspaceShell } from "../../components/workspace-shell";
 import { ApiClientError, apiFetch } from "../../lib/api-client";
 
@@ -24,6 +30,8 @@ export default function ImportsPage() {
     "external_receipt_no,sold_at,item_sku,variant,quantity,unit_price,discount\n",
   );
   const [batch, setBatch] = useState<ImportBatchView | null>(null);
+  const [csvError, setCsvError] = useState<string | undefined>(undefined);
+  const [confirmProcessOpen, setConfirmProcessOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -32,6 +40,16 @@ export default function ImportsPage() {
     e.preventDefault();
     setError(null);
     setMessage(null);
+    const lines = csvContent
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length < 2) {
+      setCsvError("Masukkan header dan minimal 1 baris data transaksi CSV sebelum men-stage.");
+      document.getElementById("csv-area")?.focus();
+      return;
+    }
+    setCsvError(undefined);
     setBusy(true);
     try {
       const staged = await apiFetch<ImportBatchView>("/imports/batches", {
@@ -57,11 +75,13 @@ export default function ImportsPage() {
         method: "POST",
       });
       setBatch(processed);
+      setConfirmProcessOpen(false);
       setMessage(
         `Selesai diproses: ${processed.result.postedReceipts} diposting, ${processed.result.duplicateReceipts} duplikat dilewati, ${processed.result.unmappedReceipts} ditahan (unmapped), ${processed.result.conflictReceipts} konflik.`,
       );
     } catch (err) {
       setError(err instanceof ApiClientError ? `${err.message} (${err.code})` : "Gagal memproses batch CSV.");
+      setConfirmProcessOpen(false);
     } finally {
       setBusy(false);
     }
@@ -79,16 +99,21 @@ export default function ImportsPage() {
         title="Stage & Proses File CSV Standar"
         description="Kolom wajib: external_receipt_no, sold_at, item_sku, variant, quantity, unit_price, discount (maks. 10 MB / 10.000 baris)"
       >
-        <form onSubmit={handleStage} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+        <form onSubmit={handleStage} noValidate style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
           <div className="ks-field">
             <label htmlFor="csv-area" className="ks-label">Konten CSV POS</label>
             <textarea
               id="csv-area"
               rows={7}
               className="ks-textarea ks-tabular"
+              aria-invalid={Boolean(csvError)}
               value={csvContent}
-              onChange={(e) => setCsvContent(e.target.value)}
+              onChange={(e) => {
+                setCsvContent(e.target.value);
+                if (csvError) setCsvError(undefined);
+              }}
             />
+            <FieldError message={csvError} />
           </div>
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
             <button type="submit" className="ks-btn ks-btn-primary" disabled={busy}>
@@ -99,7 +124,7 @@ export default function ImportsPage() {
                 type="button"
                 className="ks-btn ks-btn-lavender"
                 disabled={busy}
-                onClick={() => void handleProcess()}
+                onClick={() => setConfirmProcessOpen(true)}
               >
                 2. Proses / Resume Batch #{batch.id}
               </button>
@@ -118,6 +143,17 @@ export default function ImportsPage() {
           </div>
         ) : null}
       </SectionCard>
+      <ConfirmDialog
+        open={confirmProcessOpen}
+        tone="warning"
+        title="Proses batch CSV POS?"
+        description="Seluruh struk valid akan diposting dan memotong stok bahan baku."
+        detail={batch ? `Batch #${batch.id} · ${batch.result.totalReceipts} struk` : undefined}
+        confirmLabel="Proses Batch"
+        busy={busy}
+        onCancel={() => setConfirmProcessOpen(false)}
+        onConfirm={handleProcess}
+      />
     </WorkspaceShell>
   );
 }

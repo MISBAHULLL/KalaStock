@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { AlertBanner, EmptyState, StatusBadge } from "../../components/ui-primitives";
+import {
+  AlertBanner,
+  ConfirmDialog,
+  EmptyState,
+  FieldError,
+  StatusBadge,
+} from "../../components/ui-primitives";
 import { WorkspaceShell } from "../../components/workspace-shell";
 import { ApiClientError, apiFetch } from "../../lib/api-client";
 
@@ -31,7 +37,10 @@ export default function TeamAndAuditPage() {
   const [members, setMembers] = useState<readonly TeamMemberRow[]>([]);
   const [logs, setLogs] = useState<readonly AuditLogRow[]>([]);
   const [email, setEmail] = useState("");
+  const [emailError, setEmailError] = useState<string | undefined>(undefined);
   const [role, setRole] = useState<(typeof ROLE_OPTIONS)[number]>("MANAGER");
+  const [pendingMember, setPendingMember] = useState<TeamMemberRow | null>(null);
+  const [busyAction, setBusyAction] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -65,31 +74,53 @@ export default function TeamAndAuditPage() {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setEmailError("Email anggota wajib diisi.");
+      document.getElementById("invite-email")?.focus();
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setEmailError("Format email anggota belum valid (contoh: manager@kedaianda.id).");
+      document.getElementById("invite-email")?.focus();
+      return;
+    }
+    setEmailError(undefined);
+    setBusyAction(true);
     try {
       await apiFetch("/team/invitations", {
         method: "POST",
-        body: JSON.stringify({ email: email.trim(), role }),
+        body: { email: trimmed, role },
       });
       setEmail("");
       setNotice("Anggota tim berhasil diundang dan dicatat di audit log.");
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiClientError ? `${err.message} (${err.code})` : "Gagal mengundang anggota.");
+    } finally {
+      setBusyAction(false);
     }
   }
 
-  async function handleUpdateMember(memberId: string, nextRole: string, nextStatus: string) {
+  async function handleConfirmMemberToggle() {
+    if (!pendingMember) return;
+    const nextStatus = pendingMember.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
     setError(null);
     setNotice(null);
+    setBusyAction(true);
     try {
-      await apiFetch(`/team/members/${memberId}`, {
+      await apiFetch(`/team/members/${pendingMember.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ role: nextRole, status: nextStatus }),
+        body: { role: pendingMember.role, status: nextStatus },
       });
       setNotice("Perubahan hak akses disimpan (session lama direvoke otomatis).");
+      setPendingMember(null);
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiClientError ? `${err.message} (${err.code})` : "Gagal memperbarui anggota.");
+      setPendingMember(null);
+    } finally {
+      setBusyAction(false);
     }
   }
 
@@ -117,18 +148,27 @@ export default function TeamAndAuditPage() {
 
       <section className="ks-card">
         <h2 className="ks-card-title">Undang Anggota Tim</h2>
-        <form onSubmit={handleInvite} style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "flex-end" }}>
+        <form
+          onSubmit={handleInvite}
+          noValidate
+          style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "flex-start" }}
+        >
           <div className="ks-field" style={{ flex: 1, minWidth: "220px" }}>
             <label htmlFor="invite-email">Email Anggota</label>
             <input
               id="invite-email"
               type="email"
-              required
               className="ks-input"
+              aria-invalid={Boolean(emailError)}
+              aria-describedby={emailError ? "invite-email-error" : undefined}
               placeholder="manager@kedaianda.id"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (emailError) setEmailError(undefined);
+              }}
             />
+            <FieldError id="invite-email-error" message={emailError} />
           </div>
           <div className="ks-field" style={{ minWidth: "180px" }}>
             <label htmlFor="invite-role">Role RBAC</label>
@@ -145,7 +185,12 @@ export default function TeamAndAuditPage() {
               ))}
             </select>
           </div>
-          <button type="submit" className="ks-btn ks-btn-primary">
+          <button
+            type="submit"
+            className="ks-btn ks-btn-primary"
+            disabled={busyAction}
+            style={{ marginTop: "24px" }}
+          >
             + Undang Anggota
           </button>
         </form>
@@ -183,13 +228,8 @@ export default function TeamAndAuditPage() {
                         type="button"
                         className="ks-btn ks-btn-secondary"
                         style={{ padding: "5px 10px", fontSize: "12px" }}
-                        onClick={() =>
-                          void handleUpdateMember(
-                            m.id,
-                            m.role,
-                            m.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE",
-                          )
-                        }
+                        disabled={busyAction}
+                        onClick={() => setPendingMember(m)}
                       >
                         {m.status === "ACTIVE" ? "Suspend" : "Aktifkan"}
                       </button>
@@ -235,6 +275,25 @@ export default function TeamAndAuditPage() {
           </div>
         )}
       </section>
+      <ConfirmDialog
+        open={Boolean(pendingMember)}
+        tone={pendingMember?.status === "ACTIVE" ? "danger" : "primary"}
+        title={
+          pendingMember?.status === "ACTIVE"
+            ? "Tangguhkan akses anggota?"
+            : "Aktifkan kembali anggota?"
+        }
+        description={
+          pendingMember?.status === "ACTIVE"
+            ? "Sesi aktif anggota ini akan langsung dihentikan."
+            : "Anggota akan kembali mendapat akses sesuai perannya."
+        }
+        detail={pendingMember ? `${pendingMember.email} · ${pendingMember.role}` : undefined}
+        confirmLabel={pendingMember?.status === "ACTIVE" ? "Suspend" : "Aktifkan"}
+        busy={busyAction}
+        onCancel={() => setPendingMember(null)}
+        onConfirm={handleConfirmMemberToggle}
+      />
     </WorkspaceShell>
   );
 }

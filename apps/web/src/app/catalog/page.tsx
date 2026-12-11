@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { formatIdrFromDecimalString } from "@kalastock/ui";
-import { AlertBanner, EmptyState, SectionCard } from "../../components/ui-primitives";
+import { AlertBanner, EmptyState, FieldError, SectionCard } from "../../components/ui-primitives";
 import { WorkspaceShell } from "../../components/workspace-shell";
 import { ApiClientError, apiFetch } from "../../lib/api-client";
 
@@ -25,6 +25,7 @@ export default function CatalogPage() {
   const [fulfillmentMode, setFulfillmentMode] = useState("STOCKED");
   const [baseUnit, setBaseUnit] = useState("gram");
   const [sellingPrice, setSellingPrice] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<"sku" | "name" | "sellingPrice", string | undefined>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -46,13 +47,22 @@ export default function CatalogPage() {
     e.preventDefault();
     setError(null);
     setMessage(null);
+    const errors: Partial<Record<"sku" | "name" | "sellingPrice", string | undefined>> = {};
+    if (!sku.trim()) errors.sku = "Kode SKU wajib diisi.";
+    if (!name.trim()) errors.name = "Nama item wajib diisi.";
+    if (sellingPrice.trim() && (Number.isNaN(Number(sellingPrice)) || Number(sellingPrice) < 0)) {
+      errors.sellingPrice = "Harga jual harus berupa angka valid (>= 0).";
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
     setBusy(true);
     try {
       await apiFetch("/items", {
         method: "POST",
         body: {
-          sku,
-          name,
+          sku: sku.trim(),
+          name: name.trim(),
           itemType,
           fulfillmentMode: itemType === "RAW_MATERIAL" ? "STOCKED" : fulfillmentMode,
           baseUnit,
@@ -62,6 +72,7 @@ export default function CatalogPage() {
       setSku("");
       setName("");
       setSellingPrice("");
+      setFieldErrors({});
       setMessage("Item berhasil ditambahkan ke katalog.");
       await refresh();
     } catch (err) {
@@ -80,14 +91,36 @@ export default function CatalogPage() {
       {message ? <AlertBanner tone="success">{message}</AlertBanner> : null}
 
       <SectionCard title="Tambah Item Baru" description="Bahan baku (RAW_MATERIAL) otomatis menggunakan mode STOCKED">
-        <form onSubmit={handleCreate} className="ks-grid-2">
+        <form onSubmit={handleCreate} noValidate className="ks-grid-2">
           <div className="ks-field">
             <label htmlFor="sku" className="ks-label">SKU</label>
-            <input id="sku" required className="ks-input" placeholder="MILK-UHT-01" value={sku} onChange={(e) => setSku(e.target.value)} />
+            <input
+              id="sku"
+              className="ks-input"
+              aria-invalid={Boolean(fieldErrors.sku)}
+              placeholder="MILK-UHT-01"
+              value={sku}
+              onChange={(e) => {
+                setSku(e.target.value);
+                if (fieldErrors.sku) setFieldErrors((p) => ({ ...p, sku: undefined }));
+              }}
+            />
+            <FieldError message={fieldErrors.sku} />
           </div>
           <div className="ks-field">
             <label htmlFor="item-name" className="ks-label">Nama Item</label>
-            <input id="item-name" required className="ks-input" placeholder="Fresh Milk Full Cream" value={name} onChange={(e) => setName(e.target.value)} />
+            <input
+              id="item-name"
+              className="ks-input"
+              aria-invalid={Boolean(fieldErrors.name)}
+              placeholder="Fresh Milk Full Cream"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+              }}
+            />
+            <FieldError message={fieldErrors.name} />
           </div>
           <div className="ks-field">
             <label htmlFor="item-type" className="ks-label">Tipe Item</label>
@@ -128,7 +161,18 @@ export default function CatalogPage() {
           </div>
           <div className="ks-field">
             <label htmlFor="price" className="ks-label">Harga Jual (Opsional, IDR)</label>
-            <input id="price" className="ks-input ks-tabular" placeholder="25000.00" value={sellingPrice} onChange={(e) => setSellingPrice(e.target.value)} />
+            <input
+              id="price"
+              className="ks-input ks-tabular"
+              aria-invalid={Boolean(fieldErrors.sellingPrice)}
+              placeholder="25000.00"
+              value={sellingPrice}
+              onChange={(e) => {
+                setSellingPrice(e.target.value);
+                if (fieldErrors.sellingPrice) setFieldErrors((p) => ({ ...p, sellingPrice: undefined }));
+              }}
+            />
+            <FieldError message={fieldErrors.sellingPrice} />
           </div>
           <div style={{ gridColumn: "1 / -1" }}>
             <button type="submit" className="ks-btn ks-btn-primary" disabled={busy}>

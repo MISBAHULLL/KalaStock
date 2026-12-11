@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { AlertCircle, AlertTriangle, CheckCircle2, LogOut } from "lucide-react";
 import { getStatusLabel, type SemanticTone } from "@kalastock/ui";
 
 export function StatusBadge({ status }: { readonly status: string }) {
@@ -66,6 +67,125 @@ export function AlertBanner({
     >
       {title ? <strong style={{ display: "block", marginBottom: "2px" }}>{title}</strong> : null}
       <div>{children}</div>
+    </div>
+  );
+}
+
+export function FieldError({
+  id,
+  message,
+}: {
+  readonly id?: string | undefined;
+  readonly message?: string | undefined;
+}) {
+  if (!message) return null;
+  return (
+    <span id={id} role="alert" className="ks-field-error">
+      <AlertCircle size={13} strokeWidth={2.2} aria-hidden="true" style={{ flexShrink: 0 }} />
+      <span>{message}</span>
+    </span>
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  title,
+  description,
+  detail,
+  confirmLabel = "Lanjutkan",
+  cancelLabel = "Batal",
+  tone = "warning",
+  icon,
+  busy = false,
+  onConfirm,
+  onCancel,
+}: {
+  readonly open: boolean;
+  readonly title: string;
+  readonly description: string;
+  readonly detail?: string | undefined;
+  readonly confirmLabel?: string | undefined;
+  readonly cancelLabel?: string | undefined;
+  readonly tone?: "danger" | "warning" | "primary" | undefined;
+  readonly icon?: "logout" | "warning" | "danger" | "check" | undefined;
+  readonly busy?: boolean | undefined;
+  readonly onConfirm: () => void | Promise<void>;
+  readonly onCancel: () => void;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !busy) {
+        onCancel();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, busy, onCancel]);
+
+  if (!open) return null;
+
+  const resolvedIcon = icon ?? (tone === "danger" ? "danger" : tone === "primary" ? "check" : "warning");
+
+  return (
+    <div
+      className="ks-modal-backdrop"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) {
+          onCancel();
+        }
+      }}
+    >
+      <div
+        className="ks-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ks-confirm-title"
+        aria-describedby="ks-confirm-desc"
+      >
+        <div className="ks-modal-head">
+          <span className="ks-modal-icon" data-tone={tone} aria-hidden="true">
+            {resolvedIcon === "logout" ? (
+              <LogOut size={19} strokeWidth={2} />
+            ) : resolvedIcon === "check" ? (
+              <CheckCircle2 size={19} strokeWidth={2} />
+            ) : resolvedIcon === "danger" ? (
+              <AlertTriangle size={19} strokeWidth={2} />
+            ) : (
+              <AlertCircle size={19} strokeWidth={2} />
+            )}
+          </span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h2 id="ks-confirm-title" className="ks-modal-title">
+              {title}
+            </h2>
+            <p id="ks-confirm-desc" className="ks-modal-desc">
+              {description}
+            </p>
+            {detail ? <p className="ks-modal-detail ks-tabular">{detail}</p> : null}
+          </div>
+        </div>
+
+        <div className="ks-modal-actions">
+          <button
+            type="button"
+            className="ks-btn ks-btn-secondary"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            className={tone === "danger" ? "ks-btn ks-btn-danger-pastel" : "ks-btn ks-btn-primary"}
+            disabled={busy}
+            onClick={() => void onConfirm()}
+          >
+            {busy ? "Memproses..." : confirmLabel}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

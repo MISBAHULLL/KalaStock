@@ -5,129 +5,107 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BarChart3,
+  Bell,
+  BookOpen,
+  ClipboardCheck,
+  Layers,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  Package,
+  Palette,
+  Receipt,
+  Search,
+  Settings,
+  ShoppingCart,
+  Tag,
+  Upload,
+  Users,
+  X,
+} from "lucide-react";
+import {
   apiFetch,
   clearTenantSelector,
   getSavedTenantSelector,
   type TenantSelector,
 } from "../lib/api-client";
+import { ConfirmDialog } from "./ui-primitives";
+
+type NavIconName =
+  | "dashboard"
+  | "inventory"
+  | "purchasing"
+  | "recipes"
+  | "production"
+  | "sales"
+  | "reports"
+  | "imports"
+  | "reconciliation"
+  | "catalog"
+  | "anomalies"
+  | "team"
+  | "settings"
+  | "uikit";
 
 interface NavItem {
   readonly href: string;
   readonly label: string;
-  readonly icon: "grid" | "box" | "cart" | "book" | "layers" | "receipt" | "upload" | "check" | "tag" | "bell";
+  readonly icon: NavIconName;
 }
 
 const PRIMARY_NAV: readonly NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: "grid" },
-  { href: "/inventory", label: "Inventory", icon: "box" },
-  { href: "/purchasing", label: "Purchasing", icon: "cart" },
-  { href: "/recipes", label: "Recipes & HPP", icon: "book" },
-  { href: "/production", label: "Production", icon: "layers" },
-  { href: "/sales", label: "Sales", icon: "receipt" },
-  { href: "/reports", label: "Reports", icon: "book" },
-  { href: "/imports", label: "CSV Import", icon: "upload" },
-  { href: "/reconciliation", label: "Opname & Waste", icon: "check" },
+  { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
+  { href: "/inventory", label: "Inventory", icon: "inventory" },
+  { href: "/purchasing", label: "Purchasing", icon: "purchasing" },
+  { href: "/recipes", label: "Recipes & HPP", icon: "recipes" },
+  { href: "/production", label: "Production", icon: "production" },
+  { href: "/sales", label: "Sales", icon: "sales" },
+  { href: "/reports", label: "Reports", icon: "reports" },
+  { href: "/imports", label: "CSV Import", icon: "imports" },
+  { href: "/reconciliation", label: "Opname & Waste", icon: "reconciliation" },
 ];
 
 const SECONDARY_NAV: readonly NavItem[] = [
-  { href: "/catalog", label: "Katalog Item", icon: "tag" },
-  { href: "/anomalies", label: "Anomali", icon: "bell" },
-  { href: "/team", label: "Team & Audit", icon: "check" },
-  { href: "/settings", label: "Settings", icon: "layers" },
-  { href: "/ui-kit", label: "UI Kit", icon: "grid" },
+  { href: "/catalog", label: "Katalog Item", icon: "catalog" },
+  { href: "/anomalies", label: "Anomali", icon: "anomalies" },
+  { href: "/team", label: "Team & Audit", icon: "team" },
+  { href: "/settings", label: "Settings", icon: "settings" },
+  { href: "/ui-kit", label: "UI Kit", icon: "uikit" },
 ];
 
-function NavIcon({ name }: { readonly name: NavItem["icon"] }) {
-  const common = {
-    width: 17,
-    height: 17,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.8,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    "aria-hidden": true,
-  };
+function NavIcon({ name }: { readonly name: NavIconName }) {
+  const props = { size: 17, strokeWidth: 1.85, "aria-hidden": true as const };
 
   switch (name) {
-    case "grid":
-      return (
-        <svg {...common}>
-          <rect x="3" y="3" width="7" height="7" rx="1.5" />
-          <rect x="14" y="3" width="7" height="7" rx="1.5" />
-          <rect x="3" y="14" width="7" height="7" rx="1.5" />
-          <rect x="14" y="14" width="7" height="7" rx="1.5" />
-        </svg>
-      );
-    case "box":
-      return (
-        <svg {...common}>
-          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-          <path d="m3.3 7 8.7 5 8.7-5" />
-          <path d="M12 22V12" />
-        </svg>
-      );
-    case "cart":
-      return (
-        <svg {...common}>
-          <circle cx="8" cy="20" r="1.5" />
-          <circle cx="18" cy="20" r="1.5" />
-          <path d="M2 3h3l2.4 12.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.5L22 7H6" />
-        </svg>
-      );
-    case "book":
-      return (
-        <svg {...common}>
-          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-        </svg>
-      );
-    case "layers":
-      return (
-        <svg {...common}>
-          <path d="m12 2 9 5-9 5-9-5 9-5Z" />
-          <path d="m3 12 9 5 9-5" />
-          <path d="m3 17 9 5 9-5" />
-        </svg>
-      );
-    case "receipt":
-      return (
-        <svg {...common}>
-          <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
-          <path d="M8 7h8" />
-          <path d="M8 11h8" />
-          <path d="M8 15h5" />
-        </svg>
-      );
-    case "upload":
-      return (
-        <svg {...common}>
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="17 8 12 3 7 8" />
-          <line x1="12" y1="3" x2="12" y2="15" />
-        </svg>
-      );
-    case "check":
-      return (
-        <svg {...common}>
-          <rect x="3" y="4" width="18" height="16" rx="2" />
-          <path d="m9 12 2 2 4-4" />
-        </svg>
-      );
-    case "tag":
-      return (
-        <svg {...common}>
-          <path d="M12 2H2v10l9.3 9.3a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4Z" />
-          <circle cx="7.5" cy="7.5" r="1.2" />
-        </svg>
-      );
-    case "bell":
-      return (
-        <svg {...common}>
-          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-        </svg>
-      );
+    case "dashboard":
+      return <LayoutGrid {...props} />;
+    case "inventory":
+      return <Package {...props} />;
+    case "purchasing":
+      return <ShoppingCart {...props} />;
+    case "recipes":
+      return <BookOpen {...props} />;
+    case "production":
+      return <Layers {...props} />;
+    case "sales":
+      return <Receipt {...props} />;
+    case "reports":
+      return <BarChart3 {...props} />;
+    case "imports":
+      return <Upload {...props} />;
+    case "reconciliation":
+      return <ClipboardCheck {...props} />;
+    case "catalog":
+      return <Tag {...props} />;
+    case "anomalies":
+      return <Bell {...props} />;
+    case "team":
+      return <Users {...props} />;
+    case "settings":
+      return <Settings {...props} />;
+    case "uikit":
+      return <Palette {...props} />;
   }
 }
 
@@ -157,6 +135,7 @@ export function WorkspaceShell({
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [tenant, setTenant] = useState<TenantSelector | null>(null);
@@ -200,6 +179,7 @@ export function WorkspaceShell({
     } finally {
       clearTenantSelector();
       setLoggingOut(false);
+      setLogoutDialogOpen(false);
       router.push("/login");
     }
   }
@@ -225,11 +205,11 @@ export function WorkspaceShell({
           <button
             type="button"
             className="ks-btn ks-btn-secondary ks-mobile-menu-btn"
-            style={{ padding: "4px 10px" }}
+            style={{ padding: "6px 8px" }}
             onClick={() => setMenuOpen(false)}
             aria-label="Tutup menu navigasi"
           >
-            ✕
+            <X size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
 
@@ -276,11 +256,12 @@ export function WorkspaceShell({
           <button
             type="button"
             className="ks-btn ks-btn-secondary"
-            style={{ width: "100%", padding: "7px 12px", fontSize: "13px" }}
-            onClick={handleLogout}
+            style={{ width: "100%", padding: "8px 12px", fontSize: "13px" }}
+            onClick={() => setLogoutDialogOpen(true)}
             disabled={loggingOut}
           >
-            {loggingOut ? "Keluar..." : "Keluar"}
+            <LogOut size={15} strokeWidth={1.9} aria-hidden="true" />
+            <span>Keluar</span>
           </button>
           <span style={{ fontSize: "12px", color: "var(--ks-placeholder)", padding: "0 8px" }}>
             © 2026 KalaStock
@@ -294,12 +275,12 @@ export function WorkspaceShell({
             <button
               type="button"
               className="ks-btn ks-btn-secondary ks-mobile-menu-btn"
-              style={{ padding: "7px 12px" }}
+              style={{ padding: "7px 10px" }}
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-label="Buka menu navigasi"
               aria-expanded={menuOpen}
             >
-              ☰
+              <Menu size={17} strokeWidth={2} aria-hidden="true" />
             </button>
 
             <form
@@ -312,20 +293,7 @@ export function WorkspaceShell({
                 }
               }}
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#737373"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="11" cy="11" r="8" />
-                <path d="m21 21-4.3-4.3" />
-              </svg>
+              <Search size={16} strokeWidth={2} color="#737373" aria-hidden="true" />
               <input
                 type="search"
                 aria-label="Cari item atau menu"
@@ -403,6 +371,19 @@ export function WorkspaceShell({
           {children}
         </main>
       </div>
+
+      <ConfirmDialog
+        open={logoutDialogOpen}
+        tone="danger"
+        icon="logout"
+        title="Keluar dari workspace?"
+        description="Anda perlu masuk kembali untuk mengakses data outlet."
+        confirmLabel="Keluar"
+        cancelLabel="Batal"
+        busy={loggingOut}
+        onCancel={() => setLogoutDialogOpen(false)}
+        onConfirm={handleLogout}
+      />
     </div>
   );
 }

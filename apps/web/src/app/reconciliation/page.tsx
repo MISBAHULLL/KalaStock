@@ -1,7 +1,13 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { AlertBanner, SectionCard, StatusBadge } from "../../components/ui-primitives";
+import {
+  AlertBanner,
+  ConfirmDialog,
+  FieldError,
+  SectionCard,
+  StatusBadge,
+} from "../../components/ui-primitives";
 import { WorkspaceShell } from "../../components/workspace-shell";
 import { ApiClientError, apiFetch, createIdempotencyKey } from "../../lib/api-client";
 
@@ -23,12 +29,29 @@ export default function ReconciliationPage() {
   const [countItemIds, setCountItemIds] = useState("");
   const [session, setSession] = useState<StockCountSession | null>(null);
   const [physicalByItem, setPhysicalByItem] = useState<Record<string, string>>({});
+  const [wasteErrors, setWasteErrors] = useState<Partial<Record<"wasteItemId" | "wasteQty", string | undefined>>>({});
+  const [countItemsError, setCountItemsError] = useState<string | undefined>(undefined);
+  const [confirmWasteOpen, setConfirmWasteOpen] = useState(false);
+  const [confirmApproveOpen, setConfirmApproveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  async function handlePostWaste(e: FormEvent) {
+  function handlePostWaste(e: FormEvent) {
     e.preventDefault();
+    setError(null);
+    setMessage(null);
+    const errors: Partial<Record<"wasteItemId" | "wasteQty", string | undefined>> = {};
+    if (!wasteItemId.trim()) errors.wasteItemId = "ID item wajib diisi.";
+    if (!wasteQty.trim() || Number(wasteQty) <= 0 || Number.isNaN(Number(wasteQty))) {
+      errors.wasteQty = "Kuantitas waste harus berupa angka lebih dari 0.";
+    }
+    setWasteErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+    setConfirmWasteOpen(true);
+  }
+
+  async function executePostWaste() {
     setError(null);
     setMessage(null);
     setBusy(true);
@@ -37,16 +60,19 @@ export default function ReconciliationPage() {
         method: "POST",
         idempotencyKey: createIdempotencyKey("waste"),
         body: {
-          itemId: wasteItemId,
-          qty: wasteQty,
+          itemId: wasteItemId.trim(),
+          qty: wasteQty.trim(),
           reason: wasteReason,
           effectiveAt: new Date().toISOString(),
         },
       });
       setWasteQty("");
+      setWasteErrors({});
+      setConfirmWasteOpen(false);
       setMessage("Catatan waste / pemakaian internal berhasil diposting.");
     } catch (err) {
       setError(err instanceof ApiClientError ? `${err.message} (${err.code})` : "Gagal mencatat waste.");
+      setConfirmWasteOpen(false);
     } finally {
       setBusy(false);
     }
@@ -56,12 +82,18 @@ export default function ReconciliationPage() {
     e.preventDefault();
     setError(null);
     setMessage(null);
+    const ids = countItemIds
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (ids.length === 0) {
+      setCountItemsError("Masukkan minimal satu ID item (contoh: 1, 2).");
+      document.getElementById("c-items")?.focus();
+      return;
+    }
+    setCountItemsError(undefined);
     setBusy(true);
     try {
-      const ids = countItemIds
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
       const created = await apiFetch<StockCountSession>("/stock-counts", {
         method: "POST",
         body: { itemIds: ids },
@@ -75,6 +107,17 @@ export default function ReconciliationPage() {
     }
   }
 
+  function requestApproveCount() {
+    if (!session) return;
+    const missing = session.items.find((row) => !(physicalByItem[row.itemId] ?? row.physicalQty ?? "").trim());
+    if (missing) {
+      setError(`Hitungan fisik untuk Item #${missing.itemId} wajib diisi (masukkan 0 jika rak kosong).`);
+      return;
+    }
+    setError(null);
+    setConfirmApproveOpen(true);
+  }
+
   async function handleApproveCount() {
     if (!session) return;
     setError(null);
@@ -83,7 +126,7 @@ export default function ReconciliationPage() {
     try {
       const itemsPayload = session.items.map((row) => ({
         itemId: row.itemId,
-        physicalQty: (physicalByItem[row.itemId] ?? "").trim(),
+        physicalQty: (physicalByItem[row.itemId] ?? row.physicalQty ?? "").trim(),
       }));
       await apiFetch(`/stock-counts/${session.id}/counts`, {
         method: "PATCH",
@@ -101,9 +144,11 @@ export default function ReconciliationPage() {
         },
       );
       setSession(approved.session);
+      setConfirmApproveOpen(false);
       setMessage(`Sesi stock opname #${session.id} berhasil disetujui & diposting.`);
     } catch (err) {
       setError(err instanceof ApiClientError ? `${err.message} (${err.code})` : "Gagal menyetujui opname.");
+      setConfirmApproveOpen(false);
     } finally {
       setBusy(false);
     }
@@ -119,14 +164,34 @@ export default function ReconciliationPage() {
 
       <div className="ks-grid-2">
         <SectionCard title="Catat Waste / Internal Use">
-          <form onSubmit={handlePostWaste} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          <form onSubmit={handlePostWaste} noValidate style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
             <div className="ks-field">
               <label htmlFor="w-item" className="ks-label">ID Item</label>
-              <input id="w-item" required className="ks-input ks-tabular" value={wasteItemId} onChange={(e) => setWasteItemId(e.target.value)} />
+              <input
+                id="w-item"
+                className="ks-input ks-tabular"
+                aria-invalid={Boolean(wasteErrors.wasteItemId)}
+                value={wasteItemId}
+                onChange={(e) => {
+                  setWasteItemId(e.target.value);
+                  if (wasteErrors.wasteItemId) setWasteErrors((p) => ({ ...p, wasteItemId: undefined }));
+                }}
+              />
+              <FieldError message={wasteErrors.wasteItemId} />
             </div>
             <div className="ks-field">
               <label htmlFor="w-qty" className="ks-label">Kuantitas</label>
-              <input id="w-qty" required className="ks-input ks-tabular" value={wasteQty} onChange={(e) => setWasteQty(e.target.value)} />
+              <input
+                id="w-qty"
+                className="ks-input ks-tabular"
+                aria-invalid={Boolean(wasteErrors.wasteQty)}
+                value={wasteQty}
+                onChange={(e) => {
+                  setWasteQty(e.target.value);
+                  if (wasteErrors.wasteQty) setWasteErrors((p) => ({ ...p, wasteQty: undefined }));
+                }}
+              />
+              <FieldError message={wasteErrors.wasteQty} />
             </div>
             <div className="ks-field">
               <label htmlFor="w-reason" className="ks-label">Alasan</label>
@@ -148,12 +213,23 @@ export default function ReconciliationPage() {
           title="Sesi Stock Opname"
           description="Isi 0 untuk rak kosong (sah); kolom kosong tidak diizinkan (T27)"
         >
-          <form onSubmit={handleStartCount} style={{ display: "flex", gap: "8px", alignItems: "flex-end" }}>
+          <form onSubmit={handleStartCount} noValidate style={{ display: "flex", gap: "8px", alignItems: "flex-start" }}>
             <div className="ks-field" style={{ flex: 1 }}>
               <label htmlFor="c-items" className="ks-label">ID Item (pisah koma)</label>
-              <input id="c-items" required className="ks-input ks-tabular" placeholder="1, 2" value={countItemIds} onChange={(e) => setCountItemIds(e.target.value)} />
+              <input
+                id="c-items"
+                className="ks-input ks-tabular"
+                aria-invalid={Boolean(countItemsError)}
+                placeholder="1, 2"
+                value={countItemIds}
+                onChange={(e) => {
+                  setCountItemIds(e.target.value);
+                  if (countItemsError) setCountItemsError(undefined);
+                }}
+              />
+              <FieldError message={countItemsError} />
             </div>
-            <button type="submit" className="ks-btn ks-btn-lavender" disabled={busy}>
+            <button type="submit" className="ks-btn ks-btn-lavender" disabled={busy} style={{ marginTop: "24px" }}>
               Mulai Sesi
             </button>
           </form>
@@ -183,7 +259,7 @@ export default function ReconciliationPage() {
                 </div>
               ))}
               {session.status === "DRAFT" ? (
-                <button type="button" className="ks-btn ks-btn-primary" disabled={busy} onClick={() => void handleApproveCount()}>
+                <button type="button" className="ks-btn ks-btn-primary" disabled={busy} onClick={requestApproveCount}>
                   Setujui &amp; Post Opname (Owner)
                 </button>
               ) : null}
@@ -191,6 +267,30 @@ export default function ReconciliationPage() {
           ) : null}
         </SectionCard>
       </div>
+
+      <ConfirmDialog
+        open={confirmWasteOpen}
+        tone="danger"
+        title="Posting catatan waste?"
+        description="Stok item akan dikurangi permanen di ledger."
+        detail={`Item #${wasteItemId} · Qty ${wasteQty}`}
+        confirmLabel="Post Waste"
+        busy={busy}
+        onCancel={() => setConfirmWasteOpen(false)}
+        onConfirm={executePostWaste}
+      />
+
+      <ConfirmDialog
+        open={confirmApproveOpen}
+        tone="warning"
+        title="Setujui stock opname?"
+        description="Selisih stok fisik akan diposting permanen ke ledger."
+        detail={session ? `Sesi #${session.id} · ${session.items.length} item` : undefined}
+        confirmLabel="Setujui & Post"
+        busy={busy}
+        onCancel={() => setConfirmApproveOpen(false)}
+        onConfirm={handleApproveCount}
+      />
     </WorkspaceShell>
   );
 }

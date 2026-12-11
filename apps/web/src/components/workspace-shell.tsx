@@ -359,17 +359,19 @@ export function WorkspaceShell({
           </div>
         </header>
 
-        <main id="main-content" className="ks-content" tabIndex={-1}>
-          <div className="ks-page-header">
-            <div>
-              <h1 className="ks-page-title">{pageTitle}</h1>
-              {subtitle ? <p className="ks-page-subtitle">{subtitle}</p> : null}
+        <div className="ks-main-scroll">
+          <main id="main-content" className="ks-content" tabIndex={-1}>
+            <div className="ks-page-header">
+              <div>
+                <h1 className="ks-page-title">{pageTitle}</h1>
+                {subtitle ? <p className="ks-page-subtitle">{subtitle}</p> : null}
+              </div>
+              {headerAction ? <div>{headerAction}</div> : null}
             </div>
-            {headerAction ? <div>{headerAction}</div> : null}
-          </div>
 
-          {children}
-        </main>
+            {children}
+          </main>
+        </div>
       </div>
 
       <ConfirmDialog

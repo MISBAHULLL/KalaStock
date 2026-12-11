@@ -5,6 +5,14 @@ import { useRouter } from "next/navigation";
 import { AuthShowcase } from "../../components/auth-showcase";
 import { ApiClientError, apiFetch, saveTenantSelector } from "../../lib/api-client";
 
+interface UserWorkspaceOption {
+  readonly organizationId: string;
+  readonly organizationName: string;
+  readonly outletId: string;
+  readonly outletName: string;
+  readonly role: string;
+}
+
 interface OnboardingResponse {
   readonly organizationId: string;
   readonly outletId: string;
@@ -152,7 +160,7 @@ export default function LoginPage() {
 
     setRecoveryBusy(true);
     try {
-      const res = await apiFetch<{ message?: string }>("/auth/recovery/request", {
+      const res = await apiFetch<{ message?: string }>("/auth/recovery", {
         method: "POST",
         tenant: null,
         body: { email: emailTrimmed },
@@ -237,7 +245,21 @@ export default function LoginPage() {
           tenant: null,
           body: { email: email.trim(), password },
         });
-        router.push(nextPath);
+
+        const workspaces = await apiFetch<{ items: readonly UserWorkspaceOption[] }>(
+          "/organizations/mine",
+          { tenant: null },
+        );
+        const firstWorkspace = workspaces.items[0];
+        if (firstWorkspace) {
+          saveTenantSelector({
+            organizationId: firstWorkspace.organizationId,
+            outletId: firstWorkspace.outletId,
+          });
+          router.push(nextPath);
+        } else {
+          router.push("/onboarding");
+        }
       }
     } catch (err) {
       if (err instanceof ApiClientError) {

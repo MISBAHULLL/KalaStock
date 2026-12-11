@@ -1,10 +1,18 @@
 import { Injectable } from "@nestjs/common";
 import { ERROR_CODES, type CreateOrganizationRequest } from "@kalastock/contracts";
-import { ORG_ROLES, type OrgRole, type Permission } from "../../common/auth/permissions";
+import { isOrgRole, ORG_ROLES, type OrgRole, type Permission } from "../../common/auth/permissions";
 import type { TenantContext } from "../../common/auth/tenant-context.types";
 import { DomainException } from "../../common/errors/domain.exception";
 import { PrismaService } from "../../database/prisma.service";
 import { withTenantContext } from "../../database/tenant-context";
+
+export interface UserWorkspaceOption {
+  readonly organizationId: string;
+  readonly organizationName: string;
+  readonly outletId: string;
+  readonly outletName: string;
+  readonly role: OrgRole;
+}
 
 export interface OnboardingWorkspaceResult {
   readonly organizationId: string;
@@ -83,6 +91,55 @@ export class OrganizationsService {
     };
   });
 }
+
+  async listUserWorkspaces(userId: bigint): Promise<readonly UserWorkspaceOption[]> {
+    const organizations = await this.prisma.organization.findMany({
+      where: { status: "ACTIVE" },
+      select: { id: true, name: true },
+      orderBy: { id: "asc" },
+    });
+
+    const results: UserWorkspaceOption[] = [];
+
+    for (const org of organizations) {
+      const match = await withTenantContext(this.prisma, org.id, async (tx) => {
+        const orgMember = await tx.organizationMembership.findUnique({
+          where: { organizationId_userId: { organizationId: org.id, userId } },
+          select: { role: true, status: true },
+        });
+        if (!orgMember || orgMember.status !== "ACTIVE" || !isOrgRole(orgMember.role)) {
+          return null;
+        }
+
+        const outletMember = await tx.outletMembership.findFirst({
+          where: { organizationId: org.id, userId, status: "ACTIVE" },
+          orderBy: { outletId: "asc" },
+          select: {
+            outlet: {
+              select: { id: true, name: true, status: true },
+            },
+          },
+        });
+        if (!outletMember || outletMember.outlet.status !== "ACTIVE") {
+          return null;
+        }
+
+        return {
+          organizationId: org.id.toString(),
+          organizationName: org.name,
+          outletId: outletMember.outlet.id.toString(),
+          outletName: outletMember.outlet.name,
+          role: orgMember.role,
+        } satisfies UserWorkspaceOption;
+      });
+
+      if (match) {
+        results.push(match);
+      }
+    }
+
+    return results;
+  }
 
   async getWorkspace(tenant: TenantContext): Promise<WorkspaceProfileResponse> {
     const data = await withTenantContext(this.prisma, tenant.organizationId, async (tx) => {

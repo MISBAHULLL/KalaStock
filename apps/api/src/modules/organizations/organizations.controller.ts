@@ -28,6 +28,17 @@ export class OrganizationsController {
     return this.organizationsService.createOrganization(req.authUser.userId, body);
   }
 
+  @Get("organizations/mine")
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  async listMyWorkspaces(@Req() req: AuthenticatedRequest) {
+    if (!req.authUser) {
+      throw new DomainException(ERROR_CODES.UNAUTHENTICATED, "Autentikasi diperlukan.");
+    }
+    const items = await this.organizationsService.listUserWorkspaces(req.authUser.userId);
+    return { items };
+  }
+
   @Get("workspace")
   @HttpCode(200)
   @UseGuards(AuthGuard, TenantGuard)

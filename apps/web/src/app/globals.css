@@ -151,15 +151,22 @@ a {
 }
 
 .ks-brand-mark {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
-  background-color: var(--ks-primary);
+  background-color: var(--ks-card);
+  border: 1px solid var(--ks-border);
+  box-shadow: var(--ks-shadow-xs);
   color: var(--ks-primary-foreground);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.ks-brand-mark img {
+  display: block;
+  object-fit: contain;
 }
 
 .ks-main {

@@ -5,6 +5,7 @@ import { withTenantContext } from "../../database/tenant-context";
 import { DomainException } from "../errors/domain.exception";
 import { getPermissionsForRole, isOrgRole } from "./permissions";
 import type { AuthenticatedRequest } from "./tenant-context.types";
+import { evaluateOrganizationTrial } from "./trial-policy";
 
 function readSingleHeader(
   headers: Record<string, string | string[] | undefined>,
@@ -46,6 +47,15 @@ export class TenantGuard implements CanActivate {
 
     // Query inside transaction-local RLS context so runtime role `kalastock_app` can verify membership safely.
     const membership = await withTenantContext(this.prisma, organizationId, async (tx) => {
+      const organization = await tx.organization.findUnique({
+        where: { id: organizationId },
+        select: { createdAt: true, status: true },
+      });
+
+      if (!organization || (organization.status !== "ACTIVE" && organization.status !== "PAID" && organization.status !== "ENTERPRISE")) {
+        return null;
+      }
+
       const orgMember = await tx.organizationMembership.findUnique({
         where: { organizationId_userId: { organizationId, userId } },
         select: { role: true, status: true },
@@ -68,11 +78,20 @@ export class TenantGuard implements CanActivate {
         return null;
       }
 
-      return { role: orgMember.role };
+      return { role: orgMember.role, organization };
     });
 
     if (!membership) {
       throw new DomainException(ERROR_CODES.TENANT_ACCESS_DENIED, "Akses tenant ditolak.");
+    }
+
+    const trial = evaluateOrganizationTrial(membership.organization, req.authUser.email);
+    if (trial.isExpired) {
+      throw new DomainException(
+        ERROR_CODES.TENANT_ACCESS_DENIED,
+        "Masa percobaan demo privat 7 hari untuk outlet ini telah berakhir.",
+        { trialEndsAt: trial.trialEndsAt },
+      );
     }
 
     req.tenantContext = {

@@ -343,7 +343,7 @@ export default function LoginPage() {
             <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--ks-muted)" }}>
               {mode === "login"
                 ? "Pantau stok harian, mutasi gudang, dan margin kedai Anda."
-                : "Mulai gratis untuk 1 outlet aktif—atur bahan baku, resep bertingkat, dan HPP dalam hitungan menit."}
+                : "Coba demo privat gratis selama 7 hari—data bahan baku, resep bertingkat, dan HPP outlet Anda terisolasi penuh."}
             </p>
           </div>
 

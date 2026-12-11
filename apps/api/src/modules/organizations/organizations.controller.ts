@@ -46,6 +46,9 @@ export class OrganizationsController {
     if (!req.tenantContext) {
       throw new DomainException(ERROR_CODES.TENANT_ACCESS_DENIED, "Konteks tenant tidak tersedia.");
     }
-    return this.organizationsService.getWorkspace(req.tenantContext);
+    return this.organizationsService.getWorkspace(
+      req.tenantContext,
+      req.authUser?.email ?? "",
+    );
   }
 }

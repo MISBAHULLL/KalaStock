@@ -7,6 +7,7 @@ import {
   type RegisterRequest,
   type ResetPasswordRequest,
 } from "@kalastock/contracts";
+import { isProtectedDemoEmail } from "../../common/auth/trial-policy";
 import { DomainException } from "../../common/errors/domain.exception";
 import { PrismaService } from "../../database/prisma.service";
 import { SESSION_TTL_MS } from "./auth-cookie";
@@ -24,12 +25,6 @@ import {
 export const RECOVERY_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 menit
 export const GENERIC_RECOVERY_MESSAGE =
   "Jika email terdaftar, tautan pemulihan password telah dikirim.";
-
-const PROTECTED_DEMO_DOMAIN = "@kopikala.demo";
-
-function isProtectedDemoEmail(email: string): boolean {
-  return email.trim().toLowerCase().endsWith(PROTECTED_DEMO_DOMAIN);
-}
 
 export interface AuthSessionResult {
   readonly user: AuthUser;

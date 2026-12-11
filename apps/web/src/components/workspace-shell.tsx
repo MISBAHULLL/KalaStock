@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -130,6 +131,18 @@ function NavIcon({ name }: { readonly name: NavItem["icon"] }) {
   }
 }
 
+interface WorkspaceProfileSummary {
+  readonly outlet: {
+    readonly name: string;
+  };
+  readonly role: string;
+  readonly trial?: {
+    readonly mode: "SHARED_DEMO" | "PRIVATE_TRIAL" | "SUBSCRIBED";
+    readonly daysRemaining: number | null;
+    readonly isExpired: boolean;
+  };
+}
+
 export function WorkspaceShell({
   pageTitle,
   subtitle,
@@ -147,9 +160,24 @@ export function WorkspaceShell({
   const [loggingOut, setLoggingOut] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [tenant, setTenant] = useState<TenantSelector | null>(null);
+  const [workspaceProfile, setWorkspaceProfile] = useState<WorkspaceProfileSummary | null>(null);
 
   useEffect(() => {
-    setTenant(getSavedTenantSelector());
+    const saved = getSavedTenantSelector();
+    setTenant(saved);
+    if (!saved) return;
+
+    let active = true;
+    void apiFetch<WorkspaceProfileSummary>("/workspace")
+      .then((profile) => {
+        if (active) setWorkspaceProfile(profile);
+      })
+      .catch(() => {
+        // Non-blocking topbar metadata fetch
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -189,20 +217,7 @@ export function WorkspaceShell({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <Link href="/dashboard" className="ks-brand">
             <span className="ks-brand-mark" aria-hidden="true">
-              <svg
-                width="19"
-                height="19"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="m12 3 8 4.5-8 4.5-8-4.5L12 3Z" />
-                <path d="m4 12 8 4.5 8-4.5" />
-                <path d="m4 16.5 8 4.5 8-4.5" />
-              </svg>
+              <Image src="/logo.png" alt="Logo KalaStock" width={24} height={22} priority />
             </span>
             <span>kalastock</span>
           </Link>
@@ -321,10 +336,41 @@ export function WorkspaceShell({
             </form>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+            {workspaceProfile?.trial?.mode === "PRIVATE_TRIAL" ? (
+              <span
+                className="ks-badge"
+                style={{
+                  backgroundColor:
+                    (workspaceProfile.trial.daysRemaining ?? 0) <= 2
+                      ? "var(--ks-tertiary-soft)"
+                      : "var(--ks-primary-soft)",
+                  color:
+                    (workspaceProfile.trial.daysRemaining ?? 0) <= 2
+                      ? "var(--ks-warning-text)"
+                      : "var(--ks-primary-strong)",
+                  fontSize: "12px",
+                }}
+              >
+                Demo Privat · Sisa {workspaceProfile.trial.daysRemaining ?? 0} hari
+              </span>
+            ) : workspaceProfile?.trial?.mode === "SHARED_DEMO" ? (
+              <span
+                className="ks-badge"
+                style={{
+                  backgroundColor: "var(--ks-tertiary-soft)",
+                  color: "var(--ks-warning-text)",
+                  fontSize: "12px",
+                }}
+              >
+                Sandbox Demo Bersama
+              </span>
+            ) : null}
+
             {tenant ? (
               <span style={{ fontSize: "14px", fontWeight: 500, color: "var(--ks-text-secondary)" }}>
-                Outlet Utama <span className="ks-helper">(#{tenant.outletId})</span>
+                {workspaceProfile?.outlet.name ?? "Outlet Utama"}{" "}
+                <span className="ks-helper">(#{tenant.outletId})</span>
               </span>
             ) : (
               <Link
@@ -335,12 +381,12 @@ export function WorkspaceShell({
               </Link>
             )}
             <Link
-              href="/login"
+              href="/settings"
               className="ks-avatar"
-              title="Akun Owner"
-              aria-label="Profil akun"
+              title={workspaceProfile ? `Peran: ${workspaceProfile.role}` : "Akun Workspace"}
+              aria-label="Pengaturan akun"
             >
-              O
+              {(workspaceProfile?.role?.[0] ?? "O").toUpperCase()}
             </Link>
           </div>
         </header>

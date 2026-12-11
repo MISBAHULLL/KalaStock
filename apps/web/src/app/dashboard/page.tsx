@@ -80,9 +80,15 @@ export default function DashboardPage() {
       try {
         const [balRes, reconRes, anomRes, salesRes, mvRes] = await Promise.all([
           apiFetch<{ items: InventoryBalanceRow[] }>("/inventory/balances?limit=200"),
-          apiFetch<ReconciliationReport>("/inventory/reconcile"),
+          apiFetch<ReconciliationReport>("/inventory/reconciliation").catch((err: unknown) => {
+            if (err instanceof ApiClientError && err.status === 403) return null;
+            throw err;
+          }),
           apiFetch<{ items: AnomalyRow[] }>("/anomalies?investigationStatus=OPEN"),
-          apiFetch<{ items: SalesOrderSummaryRow[] }>("/sales-orders"),
+          apiFetch<{ items: SalesOrderSummaryRow[] }>("/sales-orders").catch((err: unknown) => {
+            if (err instanceof ApiClientError && err.status === 403) return { items: [] };
+            throw err;
+          }),
           apiFetch<{ items: MovementActivityRow[] }>("/inventory/movements?limit=6"),
         ]);
         if (!active) return;
@@ -202,10 +208,10 @@ export default function DashboardPage() {
       }
     >
       {error ? (
-        <AlertBanner tone="warning" title="Mode pratinjau — belum masuk ke sesi outlet">
+        <AlertBanner tone="warning" title="Gagal memuat sebagian data dashboard">
           {error}{" "}
           <Link href="/login" style={{ textDecoration: "underline", fontWeight: 700 }}>
-            Masuk / Daftar di sini
+            Masuk ulang di sini
           </Link>
         </AlertBanner>
       ) : null}

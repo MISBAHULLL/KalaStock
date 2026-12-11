@@ -25,6 +25,12 @@ export const RECOVERY_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 menit
 export const GENERIC_RECOVERY_MESSAGE =
   "Jika email terdaftar, tautan pemulihan password telah dikirim.";
 
+const PROTECTED_DEMO_DOMAIN = "@kopikala.demo";
+
+function isProtectedDemoEmail(email: string): boolean {
+  return email.trim().toLowerCase().endsWith(PROTECTED_DEMO_DOMAIN);
+}
+
 export interface AuthSessionResult {
   readonly user: AuthUser;
   readonly rawSessionToken: string;
@@ -158,6 +164,13 @@ export class AuthService {
     input: RecoveryRequest,
     now: Date = new Date(),
   ): Promise<{ readonly message: string }> {
+    if (isProtectedDemoEmail(input.email)) {
+      throw new DomainException(
+        ERROR_CODES.TENANT_ACCESS_DENIED,
+        "Akun demo bersama tidak dapat melakukan reset kata sandi. Fitur ini khusus untuk akun outlet yang terdaftar.",
+      );
+    }
+
     const user = await this.prisma.user.findFirst({
       where: { email: input.email, status: "ACTIVE" },
       select: { id: true, email: true },
@@ -192,7 +205,13 @@ export class AuthService {
     const tokenHash = hashToken(input.token);
     const resetRecord = await this.prisma.passwordResetToken.findUnique({
       where: { tokenHash },
-      select: { id: true, userId: true, expiresAt: true, usedAt: true },
+      select: {
+        id: true,
+        userId: true,
+        expiresAt: true,
+        usedAt: true,
+        user: { select: { email: true } },
+      },
     });
 
     if (
@@ -203,6 +222,13 @@ export class AuthService {
       throw new DomainException(
         ERROR_CODES.VALIDATION_ERROR,
         "Token pemulihan tidak valid atau sudah kedaluwarsa.",
+      );
+    }
+
+    if (isProtectedDemoEmail(resetRecord.user.email)) {
+      throw new DomainException(
+        ERROR_CODES.TENANT_ACCESS_DENIED,
+        "Kata sandi akun demo bersama dikunci dan tidak dapat diubah.",
       );
     }
 

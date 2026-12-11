@@ -158,6 +158,16 @@ export default function LoginPage() {
       return;
     }
 
+    if (emailTrimmed.toLowerCase().endsWith("@kopikala.demo")) {
+      setFeedback({
+        tone: "danger",
+        title: "Kata Sandi Akun Demo Dikunci",
+        message:
+          "Akun demo bersama tidak dapat diubah kata sandinya. Fitur Lupa Kata Sandi diperuntukkan bagi akun outlet yang Anda daftarkan sendiri.",
+      });
+      return;
+    }
+
     setRecoveryBusy(true);
     try {
       const res = await apiFetch<{ message?: string }>("/auth/recovery", {

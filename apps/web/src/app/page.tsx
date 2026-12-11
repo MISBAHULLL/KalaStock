@@ -47,7 +47,6 @@ export default function HomePage() {
               <a href="#fitur">Fitur</a>
               <a href="#hpp">HPP &amp; Resep</a>
               <a href="#alur">Alur Kerja</a>
-              <Link href="/ui-kit">UI Kit</Link>
             </nav>
 
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>

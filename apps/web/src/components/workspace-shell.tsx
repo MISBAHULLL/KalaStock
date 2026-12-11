@@ -14,7 +14,6 @@ import {
   LogOut,
   Menu,
   Package,
-  Palette,
   Receipt,
   Search,
   Settings,
@@ -45,8 +44,7 @@ type NavIconName =
   | "catalog"
   | "anomalies"
   | "team"
-  | "settings"
-  | "uikit";
+  | "settings";
 
 interface NavItem {
   readonly href: string;
@@ -71,7 +69,6 @@ const SECONDARY_NAV: readonly NavItem[] = [
   { href: "/anomalies", label: "Anomali", icon: "anomalies" },
   { href: "/team", label: "Team & Audit", icon: "team" },
   { href: "/settings", label: "Settings", icon: "settings" },
-  { href: "/ui-kit", label: "UI Kit", icon: "uikit" },
 ];
 
 function NavIcon({ name }: { readonly name: NavIconName }) {
@@ -104,8 +101,6 @@ function NavIcon({ name }: { readonly name: NavIconName }) {
       return <Users {...props} />;
     case "settings":
       return <Settings {...props} />;
-    case "uikit":
-      return <Palette {...props} />;
   }
 }
 
